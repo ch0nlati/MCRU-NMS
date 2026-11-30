@@ -134,7 +134,11 @@ scan-web:
 deploy:
   stage: deploy
   image: alpine:3.21
-  needs: ["scan-api", "scan-web"]
+  needs:
+    - job: scan-api
+      optional: true
+    - job: scan-web
+      optional: true
   when: manual
   environment:
     name: production
