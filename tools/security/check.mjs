@@ -49,6 +49,9 @@ const sessionCookie = setCookies.find((c) => c.startsWith("nms_session=")) ?? ""
 const csrfCookie = setCookies.find((c) => c.startsWith("nms_csrf=")) ?? "";
 check("session cookie มี HttpOnly", /httponly/i.test(sessionCookie), sessionCookie.slice(0, 40));
 check("session cookie มี SameSite", /samesite=/i.test(sessionCookie));
+if (process.env.EXPECT_SECURE === "1") {
+  check("session cookie มี Secure", /;\s*secure/i.test(sessionCookie), sessionCookie.slice(0, 60));
+}
 check("csrf cookie ถูกตั้ง", Boolean(csrfCookie));
 
 if (cookieHeader) {
@@ -69,6 +72,7 @@ check("route ไม่มีอยู่ → 404 JSON", unknown.status === 404 &
 const web = await fetch(`${WEB}/login`);
 check("web login 200", web.status === 200, String(web.status));
 check("web X-Frame-Options DENY", (web.headers.get("x-frame-options") ?? "") === "DENY");
+check("web CSP ถูกตั้ง", (web.headers.get("content-security-policy") ?? "").includes("frame-ancestors 'none'"));
 check("web ไม่มี X-Powered-By", !web.headers.get("x-powered-by"));
 
 console.log(`\n${results.length - failed}/${results.length} checks passed`);

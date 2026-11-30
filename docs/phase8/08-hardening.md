@@ -32,7 +32,6 @@ api-init Exited (0)
 - Chromium ใช้ `--no-sandbox` ตามเดิม (isolated container)
 
 ## 3. Security options
-
 - `security_opt: no-new-privileges:true` สำหรับ api/web/caddy
 - API/Web/Caddy ไม่ได้รัน privileged
 - Metrics endpoint `/internal/metrics` ไม่ผ่าน Caddy (`404` จากภายนอก)
@@ -77,3 +76,13 @@ curl.exe -sk -o NUL -w "%{http_code}" https://localhost/internal/metrics
 - Read-only root filesystem
 - Seccomp/custom AppArmor
 - mTLS ระหว่าง service
+
+## 8. Security fixes ล่าสุด
+
+- Cookie production บังคับ `Secure` (`COOKIE_SECURE=true`)
+- Web CSP + HSTS ผ่าน Caddyfile.prod
+- API image มี `git` สำหรับ Config Backup
+- Internal token ใช้ `timingSafeEqual`
+- Session หมดอายุถูกลบโดย scheduler
+
+รายละเอียด: [12-security-fixes.md](12-security-fixes.md)

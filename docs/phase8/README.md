@@ -27,6 +27,8 @@
 - [Production hardening](08-hardening.md)
 - [Trivy baseline](09-trivy-baseline.md)
 - [GitLab CI/CD](10-gitlab-ci.md)
+- [app.ts Domain Refactor](11-refactor.md)
+- [Security hardening fixes](12-security-fixes.md)
 
 ## หลักการ
 

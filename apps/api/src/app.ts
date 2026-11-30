@@ -3,7 +3,7 @@ import { captureConfigToGit, openConfig, sealConfig } from "./configStore.ts";
 import { pruneConfigBackups } from "./configMaintenance.ts";
 import { processEmailOutbox, queueEmail } from "./mailer.ts";
 import { schedulerStatus } from "./scheduler.ts";
-import { recordHttp, renderPrometheus } from "./httpMetrics.ts";
+import { recordHttp } from "./httpMetrics.ts";
 import { serializeTraffic, storageStats, trafficCompleteness } from "./accounting.ts";
 import { buildMonthlyReport } from "./reports.ts";
 import { buildAnnualReport, buildWeeklyReport, currentIsoWeek } from "./reports.ts";
@@ -29,6 +29,12 @@ import {
   type Severity,
 } from "@mcru/shared";
 import { config } from "./config.ts";
+import { systemRoutes } from "./routes/system.ts";
+import { diagramRoutes } from "./routes/diagrams.ts";
+import { authRoutes } from "./routes/auth.ts";
+import { userRoutes } from "./routes/users.ts";
+import { assertInternalToken } from "./internalAuth.ts";
+import { clientIp, isUniqueViolation, jsonWithCookies, loadUserForLogin, meta, pageParams, permissionsOf, userPayload } from "./helpers.ts";
 import { ApiError, badRequest, conflict, forbidden, notFound, problem, unprocessable } from "./errors.ts";
 import { requirePermission, requireUser, createSession, revokeCurrentSession, sessionCookieStrings, clearSessionCookies, assertCsrf, sha256, getPendingMfaSession } from "./auth.ts";
 import { writeAudit, verifyAuditChain } from "./audit.ts";
@@ -36,7 +42,7 @@ import { decryptSecret, encryptSecret } from "./crypto.ts";
 import { generateTotpSecret, otpauthUri, verifyTotp } from "./totp.ts";
 import { hostList, ipToInt, parseCidr, type ParsedCidr } from "./cidr.ts";
 import { scanHosts } from "./probe.ts";
-import { publish, subscribe, subscriberCount } from "./events.ts";
+import { publish } from "./events.ts";
 import { getDeviceHealth, getProviderStatus, providerName, prometheusAvailability, prometheusP95, prometheusUtilization, simulatedApMetrics, simulatedAvailability, simulatedLinkSeries, simulatedMonthlySamples } from "./metrics.ts";
 import { resolveTopologyStatus } from "./topologyStatus.ts";
 import { collectSnmpDevice } from "./snmpCollector.ts";
@@ -54,72 +60,11 @@ import { percentile95 } from "@mcru/shared";
 
 /* ------------------------------ helpers ------------------------------ */
 
-function clientIp(request: Request): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "127.0.0.1";
-}
-
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
   if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
     badRequest(`ค่า ${field} ไม่ถูกต้อง`, [{ field, message: `ต้องเป็นหนึ่งใน: ${allowed.join(", ")}` }]);
   }
   return value as T;
-}
-
-function pageParams(query: Record<string, string | undefined>) {
-  const page = Math.max(1, Number(query.page ?? 1) || 1);
-  const pageSize = Math.min(200, Math.max(1, Number(query.pageSize ?? 50) || 50));
-  return { page, pageSize, skip: (page - 1) * pageSize, take: pageSize };
-}
-
-function meta(total: number, page: number, pageSize: number) {
-  return { total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
-}
-
-function jsonWithCookies(body: unknown, cookies: string[], status = 200): Response {
-  const headers = new Headers({ "content-type": "application/json; charset=utf-8" });
-  for (const c of cookies) headers.append("set-cookie", c);
-  return new Response(JSON.stringify(body), { status, headers });
-}
-
-function isUniqueViolation(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
-}
-
-function userPayload(user: {
-  id: string;
-  username: string;
-  fullName: string;
-  roles: Array<{ role: { code: string; nameTh: string } }>;
-  mfaEnabled?: boolean;
-}) {
-  return {
-    id: user.id,
-    username: user.username,
-    fullName: user.fullName,
-    mfaEnabled: user.mfaEnabled ?? false,
-    roles: user.roles.map((r) => ({ code: r.role.code, nameTh: r.role.nameTh })),
-  };
-}
-
-async function loadUserForLogin(username: string) {
-  return prisma.user.findUnique({
-    where: { username },
-    include: {
-      roles: {
-        include: {
-          role: {
-            include: { permissions: { include: { permission: true } } },
-          },
-        },
-      },
-    },
-  });
-}
-
-function permissionsOf(user: NonNullable<Awaited<ReturnType<typeof loadUserForLogin>>>): string[] {
-  const set = new Set<string>();
-  for (const ur of user.roles) for (const rp of ur.role.permissions) set.add(rp.permission.code);
-  return [...set].sort();
 }
 
 function buddhistYear(d = new Date()): number {
@@ -413,232 +358,11 @@ export function createApp() {
       recordHttp(request.method, new URL(request.url).pathname, status);
     })
 
-    /* ---------- health ---------- */
-    .get("/internal/health", async () => {
-      let db = "down";
-      try {
-        await prisma.$queryRaw`SELECT 1`;
-        db = "up";
-      } catch {
-        db = "down";
-      }
-      return {
-        status: db === "up" ? "ok" : "degraded",
-        db,
-        env: config.env,
-        dataOrigins: config.dataOrigins,
-        version: "0.1.0",
-        time: new Date().toISOString(),
-        syslog: syslogStatus(),
-      };
-    })
-    .get("/api/v1/health", async () => ({ status: "ok", time: new Date().toISOString() }))
-    .get("/internal/metrics", async () => {
-      let dbUp = true;
-      try {
-        await prisma.$queryRaw`SELECT 1`;
-      } catch {
-        dbUp = false;
-      }
-      const [openAlerts, criticalAlerts] = await Promise.all([
-        prisma.alert.count({ where: { state: { in: ["open", "ack", "suppressed"] } } }).catch(() => 0),
-        prisma.alert.count({ where: { severity: "critical", state: { in: ["open", "ack"] } } }).catch(() => 0),
-      ]).catch(() => [0, 0]);
-      const status = schedulerStatus();
-      return new Response(renderPrometheus({ dbUp, openAlerts, criticalAlerts, schedulerLastTopologyAt: status.lastTopologyAt }), {
-        headers: { "content-type": "text/plain; version=0.0.4; charset=utf-8", "cache-control": "no-store" },
-      });
-    })
-    .get("/api/v1/events/stream", async ({ request }) => {
-      await requireUser(request);
-      const encoder = new TextEncoder();
-      let unsubscribe = () => {};
-      let keepAlive: ReturnType<typeof setInterval> | null = null;
-      const stream = new ReadableStream({
-        start(controller) {
-          const send = (event: unknown) => {
-            try {
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-            } catch {
-              // stream ปิดแล้ว
-            }
-          };
-          send({ type: "hello", at: new Date().toISOString(), data: { subscribers: subscriberCount() } });
-          unsubscribe = subscribe(send);
-          keepAlive = setInterval(() => {
-            try {
-              controller.enqueue(encoder.encode(": ping\n\n"));
-            } catch {
-              // ignore
-            }
-          }, 25_000);
-        },
-        cancel() {
-          unsubscribe();
-          if (keepAlive) clearInterval(keepAlive);
-        },
-      });
-      return new Response(stream, {
-        headers: {
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-cache, no-transform",
-          connection: "keep-alive",
-          "x-accel-buffering": "no",
-        },
-      });
-    })
-    .get("/api/v1/events/status", async ({ request }) => {
-      await requireUser(request);
-      return { subscribers: subscriberCount(), provider: providerName() };
-    })
+    /* ---------- system health / events ---------- */
+    .use(systemRoutes())
 
     /* ---------- auth ---------- */
-    .post(
-      "/api/v1/auth/login",
-      async ({ body, request }) => {
-        const ip = clientIp(request);
-        const now = Date.now();
-        const attempts = (loginAttempts.get(ip) ?? []).filter((t) => now - t < 60_000);
-        if (attempts.length >= 20) {
-          throw new ApiError(429, "RATE_LIMITED", "พยายามเข้าสู่ระบบถี่เกินไป กรุณารอ 1 นาที");
-        }
-        attempts.push(now);
-        loginAttempts.set(ip, attempts);
-
-        const user = await loadUserForLogin(body.username);
-        const ok = user && user.isActive && (await Bun.password.verify(body.password, user.passwordHash));
-        if (!user || !ok) {
-          await writeAudit({
-            actorName: body.username,
-            actorIp: ip,
-            action: "auth.login.failed",
-            entityType: "user",
-            entityId: user?.id ?? null,
-            reason: "รหัสผ่านไม่ถูกต้องหรือบัญชีถูกปิด",
-          });
-          throw new ApiError(401, "UNAUTHENTICATED", "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
-        }
-
-        if (user.mfaEnabled) {
-          const pending = await createSession(user.id, request, { pendingMfa: true });
-          await writeAudit({
-            actorId: user.id,
-            actorName: user.username,
-            actorIp: ip,
-            action: "auth.mfa.challenge",
-            entityType: "user",
-            entityId: user.id,
-          });
-          return jsonWithCookies(
-            { mfaRequired: true, user: { username: user.username, fullName: user.fullName } },
-            sessionCookieStrings(pending.token, pending.csrf),
-          );
-        }
-
-        const session = await createSession(user.id, request);
-        await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: ip,
-          action: "auth.login.success",
-          entityType: "user",
-          entityId: user.id,
-        });
-        return jsonWithCookies(
-          { user: { ...userPayload(user), permissions: permissionsOf(user) }, csrfToken: session.csrf },
-          sessionCookieStrings(session.token, session.csrf),
-        );
-      },
-      { body: t.Object({ username: t.String({ minLength: 1 }), password: t.String({ minLength: 1 }) }) },
-    )
-    .post(
-      "/api/v1/auth/mfa/verify",
-      async ({ body, request }) => {
-        const pending = await getPendingMfaSession(request);
-        if (!pending) throw new ApiError(401, "UNAUTHENTICATED", "ไม่พบเซสชันที่รอยืนยัน MFA หรือหมดอายุแล้ว");
-        const secret = pending.user.mfaSecret ? decryptSecret(pending.user.mfaSecret) : null;
-        if (!secret || !verifyTotp(secret, body.code)) {
-          await writeAudit({
-            actorId: pending.user.id,
-            actorName: pending.user.username,
-            actorIp: clientIp(request),
-            action: "auth.mfa.failed",
-            entityType: "user",
-            entityId: pending.user.id,
-          });
-          throw new ApiError(401, "UNAUTHENTICATED", "รหัส MFA ไม่ถูกต้อง");
-        }
-        await prisma.session.update({ where: { id: pending.sessionId }, data: { pendingMfa: false } });
-        await prisma.user.update({ where: { id: pending.user.id }, data: { lastLoginAt: new Date() } });
-        await writeAudit({
-          actorId: pending.user.id,
-          actorName: pending.user.username,
-          actorIp: clientIp(request),
-          action: "auth.mfa.success",
-          entityType: "user",
-          entityId: pending.user.id,
-        });
-        const roles = pending.user.roles.map((ur) => ({ code: ur.role.code, nameTh: ur.role.nameTh }));
-        const permissions = [
-          ...new Set(pending.user.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.code))),
-        ].sort();
-        return { user: { id: pending.user.id, username: pending.user.username, fullName: pending.user.fullName, mfaEnabled: true, roles, permissions } };
-      },
-      { body: t.Object({ code: t.String({ minLength: 6, maxLength: 8 }) }) },
-    )
-    .post("/api/v1/auth/logout", async ({ request }) => {
-      await revokeCurrentSession(request);
-      return jsonWithCookies({ ok: true }, clearSessionCookies());
-    })
-    .get("/api/v1/auth/me", async ({ request }) => {
-      const user = await requireUser(request);
-      const dbUser = await prisma.user.findUnique({
-        where: { id: user.id },
-        include: { roles: { include: { role: true } } },
-      });
-      if (!dbUser) throw new ApiError(401, "UNAUTHENTICATED", "ไม่พบบัญชีผู้ใช้");
-      return { user: { ...userPayload(dbUser), permissions: [...user.permissions].sort() } };
-    })
-    .post("/api/v1/auth/mfa/enroll", async ({ request }) => {
-      const user = await requireUser(request);
-      const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
-      if (!dbUser) throw new ApiError(401, "UNAUTHENTICATED", "ไม่พบบัญชีผู้ใช้");
-      if (dbUser.mfaEnabled) conflict("บัญชีนี้เปิด MFA อยู่แล้ว");
-      const secret = generateTotpSecret();
-      await prisma.user.update({ where: { id: user.id }, data: { mfaSecret: encryptSecret(secret) } });
-      await writeAudit({
-        actorId: user.id,
-        actorName: user.username,
-        actorIp: clientIp(request),
-        action: "auth.mfa.enroll",
-        entityType: "user",
-        entityId: user.id,
-      });
-      return { secret, otpauthUri: otpauthUri(secret, dbUser.username), issuer: "MCRU-NMS" };
-    })
-    .post(
-      "/api/v1/auth/mfa/confirm",
-      async ({ request, body }) => {
-        const user = await requireUser(request);
-        const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
-        if (!dbUser?.mfaSecret) badRequest("ยังไม่ได้เริ่มลงทะเบียน MFA");
-        if (dbUser.mfaEnabled) conflict("บัญชีนี้เปิด MFA อยู่แล้ว");
-        const secret = decryptSecret(dbUser.mfaSecret);
-        if (!verifyTotp(secret, body.code)) throw new ApiError(401, "UNAUTHENTICATED", "รหัส MFA ไม่ถูกต้อง");
-        await prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: true } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "auth.mfa.enabled",
-          entityType: "user",
-          entityId: user.id,
-        });
-        return { ok: true };
-      },
-      { body: t.Object({ code: t.String({ minLength: 6, maxLength: 8 }) }) },
-    )
+    .use(authRoutes(loginAttempts))
 
     /* ---------- devices ---------- */
     .get(
@@ -1556,531 +1280,13 @@ export function createApp() {
     })
 
     /* ---------- Network Diagram API (node-to-node) ---------- */
-    .get(
-      "/api/v1/diagrams",
-      async ({ request, query }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.read");
-        const { page, pageSize, skip, take } = pageParams(query);
-        if (query.status && !DIAGRAM_STATUSES.includes(query.status as never)) badRequest("status ไม่ถูกต้อง");
-        const where: Prisma.NetworkDiagramWhereInput = {};
-        if (query.status) where.status = query.status as never;
-        if (query.q) where.name = { contains: query.q, mode: "insensitive" };
-        const [total, data] = await Promise.all([
-          prisma.networkDiagram.count({ where }),
-          prisma.networkDiagram.findMany({
-            where,
-            skip,
-            take,
-            orderBy: { updatedAt: "desc" },
-            include: { _count: { select: { nodes: true, links: true } } },
-          }),
-        ]);
-        return {
-          data: data.map((d) => ({
-            id: d.id,
-            name: d.name,
-            description: d.description,
-            status: d.status,
-            version: d.version,
-            nodeCount: d._count.nodes,
-            linkCount: d._count.links,
-            createdAt: d.createdAt,
-            updatedAt: d.updatedAt,
-          })),
-          meta: meta(total, page, pageSize),
-        };
-      },
-      {
-        query: t.Object({ page: t.Optional(t.String()), pageSize: t.Optional(t.String()), q: t.Optional(t.String()), status: t.Optional(t.String()) }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .post(
-      "/api/v1/diagrams",
-      async ({ request, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        if (body.status && !DIAGRAM_STATUSES.includes(body.status as never)) badRequest("status ไม่ถูกต้อง");
-        const diagram = await prisma.networkDiagram.create({
-          data: {
-            name: body.name.trim(),
-            description: body.description?.trim() || null,
-            status: (body.status ?? "draft") as never,
-            createdById: user.id,
-            updatedById: user.id,
-          },
-        });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.create",
-          entityType: "network_diagram",
-          entityId: diagram.id,
-          after: { name: diagram.name },
-        });
-        return { data: await diagramPayload(diagram.id, "create", user.username) };
-      },
-      {
-        body: t.Object({ name: t.String({ minLength: 1, maxLength: 200 }), description: t.Optional(t.String()), status: t.Optional(t.String()) }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .get(
-      "/api/v1/diagrams/:id",
-      async ({ request, params }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.read");
-        const graph = await getDiagramGraph(params.id);
-        if (!graph) notFound("Network Diagram");
-        return { data: graph };
-      },
-      { detail: { tags: ["Network Diagram"] } },
-    )
-    .patch(
-      "/api/v1/diagrams/:id",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const current = await prisma.networkDiagram.findUnique({ where: { id: params.id } });
-        if (!current) notFound("Network Diagram");
-        if (current.version !== body.version) conflict("ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น กรุณาโหลดใหม่");
-        if (body.status && !DIAGRAM_STATUSES.includes(body.status as never)) badRequest("status ไม่ถูกต้อง");
-        await prisma.networkDiagram.update({
-          where: { id: current.id },
-          data: {
-            ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-            ...(body.description !== undefined ? { description: body.description?.trim() || null } : {}),
-            ...(body.status ? { status: body.status as never } : {}),
-            version: { increment: 1 },
-            updatedById: user.id,
-          },
-        });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.update",
-          entityType: "network_diagram",
-          entityId: current.id,
-          before: { name: current.name, status: current.status, version: current.version },
-          after: { name: body.name ?? current.name, status: body.status ?? current.status },
-        });
-        return { data: await diagramPayload(current.id, "update", user.username) };
-      },
-      {
-        body: t.Object({
-          version: t.Number(),
-          name: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
-          description: t.Optional(t.String()),
-          status: t.Optional(t.String()),
-        }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .delete(
-      "/api/v1/diagrams/:id",
-      async ({ request, params }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const current = await prisma.networkDiagram.findUnique({ where: { id: params.id } });
-        if (!current) notFound("Network Diagram");
-        await prisma.networkDiagram.delete({ where: { id: current.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.delete",
-          entityType: "network_diagram",
-          entityId: current.id,
-          before: { name: current.name },
-        });
-        publish("diagram.changed", { diagramId: current.id, version: 0, action: "delete", actor: user.username });
-        return { ok: true };
-      },
-      { detail: { tags: ["Network Diagram"] } },
-    )
-    .post(
-      "/api/v1/diagrams/:id/nodes",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const diagram = await prisma.networkDiagram.findUnique({ where: { id: params.id } });
-        if (!diagram) notFound("Network Diagram");
-        try {
-          validateNodes([body as never]);
-        } catch (e) {
-          if (e instanceof DiagramValidationError) badRequest(e.message);
-          throw e;
-        }
-        const duplicateLabel = await prisma.diagramNode.count({ where: { diagramId: diagram.id, label: body.label.trim() } });
-        if (duplicateLabel > 0) badRequest("label ซ้ำใน diagram");
-        await prisma.diagramNode.create({
-          data: {
-            diagramId: diagram.id,
-            label: body.label.trim(),
-            kind: body.kind ?? "other",
-            x: body.x,
-            y: body.y,
-            width: body.width ?? 160,
-            height: body.height ?? 64,
-            metadata: body.metadata as object | undefined,
-          },
-        });
-        await prisma.networkDiagram.update({ where: { id: diagram.id }, data: { version: { increment: 1 }, updatedById: user.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.node.create",
-          entityType: "network_diagram",
-          entityId: diagram.id,
-          after: { label: body.label },
-        });
-        return { data: await diagramPayload(diagram.id, "node.create", user.username) };
-      },
-      {
-        body: t.Object({
-          label: t.String({ minLength: 1, maxLength: 200 }),
-          kind: t.Optional(t.String()),
-          x: t.Number(),
-          y: t.Number(),
-          width: t.Optional(t.Number()),
-          height: t.Optional(t.Number()),
-          metadata: t.Optional(t.Any()),
-        }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .patch(
-      "/api/v1/diagrams/:id/nodes/:nodeId",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const node = await prisma.diagramNode.findFirst({ where: { id: params.nodeId, diagramId: params.id } });
-        if (!node) notFound("Diagram node");
-        const merged = {
-          label: body.label ?? node.label,
-          kind: body.kind ?? node.kind,
-          x: body.x ?? node.x,
-          y: body.y ?? node.y,
-          width: body.width ?? node.width,
-          height: body.height ?? node.height,
-        };
-        try {
-          validateNodes([merged as never]);
-        } catch (e) {
-          if (e instanceof DiagramValidationError) badRequest(e.message);
-          throw e;
-        }
-        if (body.label !== undefined) {
-          const duplicate = await prisma.diagramNode.count({
-            where: { diagramId: params.id, label: body.label.trim(), id: { not: node.id } },
-          });
-          if (duplicate > 0) badRequest("label ซ้ำใน diagram");
-        }
-        await prisma.diagramNode.update({
-          where: { id: node.id },
-          data: {
-            ...(body.label !== undefined ? { label: body.label.trim() } : {}),
-            ...(body.kind !== undefined ? { kind: body.kind } : {}),
-            ...(body.x !== undefined ? { x: body.x } : {}),
-            ...(body.y !== undefined ? { y: body.y } : {}),
-            ...(body.width !== undefined ? { width: body.width } : {}),
-            ...(body.height !== undefined ? { height: body.height } : {}),
-            ...(body.metadata !== undefined ? { metadata: body.metadata as object } : {}),
-          },
-        });
-        await prisma.networkDiagram.update({ where: { id: params.id }, data: { version: { increment: 1 }, updatedById: user.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.node.update",
-          entityType: "network_diagram",
-          entityId: params.id,
-          after: { nodeId: node.id },
-        });
-        return { data: await diagramPayload(params.id, "node.update", user.username) };
-      },
-      {
-        body: t.Object({
-          label: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
-          kind: t.Optional(t.String()),
-          x: t.Optional(t.Number()),
-          y: t.Optional(t.Number()),
-          width: t.Optional(t.Number()),
-          height: t.Optional(t.Number()),
-          metadata: t.Optional(t.Any()),
-        }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .delete(
-      "/api/v1/diagrams/:id/nodes/:nodeId",
-      async ({ request, params }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const node = await prisma.diagramNode.findFirst({ where: { id: params.nodeId, diagramId: params.id } });
-        if (!node) notFound("Diagram node");
-        await prisma.diagramNode.delete({ where: { id: node.id } });
-        await prisma.networkDiagram.update({ where: { id: params.id }, data: { version: { increment: 1 }, updatedById: user.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.node.delete",
-          entityType: "network_diagram",
-          entityId: params.id,
-          before: { nodeId: node.id, label: node.label },
-        });
-        return { data: await diagramPayload(params.id, "node.delete", user.username) };
-      },
-      { detail: { tags: ["Network Diagram"] } },
-    )
-    .post(
-      "/api/v1/diagrams/:id/links",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const diagram = await prisma.networkDiagram.findUnique({ where: { id: params.id }, include: { nodes: { select: { id: true } } } });
-        if (!diagram) notFound("Network Diagram");
-        try {
-          validateLinks([body as never], diagram.nodes);
-        } catch (e) {
-          if (e instanceof DiagramValidationError) badRequest(e.message);
-          throw e;
-        }
-        const reverse = await prisma.diagramLink.findFirst({
-          where: {
-            diagramId: diagram.id,
-            OR: [
-              { sourceNodeId: body.sourceNodeId, targetNodeId: body.targetNodeId },
-              { sourceNodeId: body.targetNodeId, targetNodeId: body.sourceNodeId },
-            ],
-          },
-        });
-        if (reverse) conflict("มี link ระหว่างคู่นี้อยู่แล้ว");
-        await prisma.diagramLink.create({
-          data: {
-            diagramId: diagram.id,
-            sourceNodeId: body.sourceNodeId,
-            targetNodeId: body.targetNodeId,
-            label: body.label ?? null,
-            kind: (body.kind ?? "ethernet") as never,
-            direction: (body.direction ?? "one_way") as never,
-            style: body.style as object | undefined,
-            metadata: body.metadata as object | undefined,
-          },
-        });
-        await prisma.networkDiagram.update({ where: { id: diagram.id }, data: { version: { increment: 1 }, updatedById: user.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.link.create",
-          entityType: "network_diagram",
-          entityId: diagram.id,
-          after: { sourceNodeId: body.sourceNodeId, targetNodeId: body.targetNodeId },
-        });
-        return { data: await diagramPayload(diagram.id, "link.create", user.username) };
-      },
-      {
-        body: t.Object({
-          sourceNodeId: t.String(),
-          targetNodeId: t.String(),
-          label: t.Optional(t.String()),
-          kind: t.Optional(t.String()),
-          direction: t.Optional(t.String()),
-          style: t.Optional(t.Any()),
-          metadata: t.Optional(t.Any()),
-        }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .patch(
-      "/api/v1/diagrams/:id/links/:linkId",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const link = await prisma.diagramLink.findFirst({ where: { id: params.linkId, diagramId: params.id } });
-        if (!link) notFound("Diagram link");
-        const diagram = await prisma.networkDiagram.findUnique({ where: { id: params.id }, include: { nodes: { select: { id: true } } } });
-        if (!diagram) notFound("Network Diagram");
-        const merged = {
-          sourceNodeId: body.sourceNodeId ?? link.sourceNodeId,
-          targetNodeId: body.targetNodeId ?? link.targetNodeId,
-          kind: body.kind ?? link.kind,
-          direction: body.direction ?? link.direction,
-        };
-        try {
-          validateLinks([merged as never], diagram.nodes);
-        } catch (e) {
-          if (e instanceof DiagramValidationError) badRequest(e.message);
-          throw e;
-        }
-        const duplicate = await prisma.diagramLink.findFirst({
-          where: {
-            diagramId: params.id,
-            id: { not: link.id },
-            OR: [
-              { sourceNodeId: merged.sourceNodeId, targetNodeId: merged.targetNodeId },
-              { sourceNodeId: merged.targetNodeId, targetNodeId: merged.sourceNodeId },
-            ],
-          },
-        });
-        if (duplicate) conflict("มี link ระหว่างคู่นี้อยู่แล้ว");
-        await prisma.diagramLink.update({
-          where: { id: link.id },
-          data: {
-            ...(body.sourceNodeId !== undefined ? { sourceNodeId: body.sourceNodeId } : {}),
-            ...(body.targetNodeId !== undefined ? { targetNodeId: body.targetNodeId } : {}),
-            ...(body.label !== undefined ? { label: body.label || null } : {}),
-            ...(body.kind !== undefined ? { kind: body.kind as never } : {}),
-            ...(body.direction !== undefined ? { direction: body.direction as never } : {}),
-            ...(body.style !== undefined ? { style: body.style as object } : {}),
-            ...(body.metadata !== undefined ? { metadata: body.metadata as object } : {}),
-          },
-        });
-        await prisma.networkDiagram.update({ where: { id: params.id }, data: { version: { increment: 1 }, updatedById: user.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.link.update",
-          entityType: "network_diagram",
-          entityId: params.id,
-          after: { linkId: link.id },
-        });
-        return { data: await diagramPayload(params.id, "link.update", user.username) };
-      },
-      {
-        body: t.Object({
-          sourceNodeId: t.Optional(t.String()),
-          targetNodeId: t.Optional(t.String()),
-          label: t.Optional(t.String()),
-          kind: t.Optional(t.String()),
-          direction: t.Optional(t.String()),
-          style: t.Optional(t.Any()),
-          metadata: t.Optional(t.Any()),
-        }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .delete(
-      "/api/v1/diagrams/:id/links/:linkId",
-      async ({ request, params }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        const link = await prisma.diagramLink.findFirst({ where: { id: params.linkId, diagramId: params.id } });
-        if (!link) notFound("Diagram link");
-        await prisma.diagramLink.delete({ where: { id: link.id } });
-        await prisma.networkDiagram.update({ where: { id: params.id }, data: { version: { increment: 1 }, updatedById: user.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "diagram.link.delete",
-          entityType: "network_diagram",
-          entityId: params.id,
-          before: { linkId: link.id },
-        });
-        return { data: await diagramPayload(params.id, "link.delete", user.username) };
-      },
-      { detail: { tags: ["Network Diagram"] } },
-    )
-    .put(
-      "/api/v1/diagrams/:id/graph",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.write");
-        try {
-          const graph = await replaceDiagramGraph(params.id, body as never, user.id);
-          if (!graph) notFound("Network Diagram");
-          await writeAudit({
-            actorId: user.id,
-            actorName: user.username,
-            actorIp: clientIp(request),
-            action: "diagram.graph.replace",
-            entityType: "network_diagram",
-            entityId: params.id,
-            after: { nodes: body.nodes.length, links: body.links.length },
-          });
-          publish("diagram.changed", { diagramId: params.id, version: graph.version, action: "graph.replace", actor: user.username });
-          return { data: graph };
-        } catch (e) {
-          if (e instanceof DiagramValidationError) {
-            if (e.field === "version") conflict(e.message);
-            badRequest(e.message);
-          }
-          throw e;
-        }
-      },
-      {
-        body: t.Object({
-          version: t.Number(),
-          nodes: t.Array(
-            t.Object({
-              id: t.Optional(t.String()),
-              label: t.String(),
-              kind: t.Optional(t.String()),
-              x: t.Number(),
-              y: t.Number(),
-              width: t.Optional(t.Number()),
-              height: t.Optional(t.Number()),
-              parentId: t.Optional(t.String()),
-              metadata: t.Optional(t.Any()),
-            }),
-          ),
-          links: t.Array(
-            t.Object({
-              id: t.Optional(t.String()),
-              sourceNodeId: t.String(),
-              targetNodeId: t.String(),
-              label: t.Optional(t.String()),
-              kind: t.Optional(t.String()),
-              direction: t.Optional(t.String()),
-              style: t.Optional(t.Any()),
-              metadata: t.Optional(t.Any()),
-            }),
-          ),
-        }),
-        detail: { tags: ["Network Diagram"] },
-      },
-    )
-    .get(
-      "/api/v1/diagrams/:id/validate",
-      async ({ request, params }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "topology.read");
-        const graph = await getDiagramGraph(params.id);
-        if (!graph) notFound("Network Diagram");
-        const errors: string[] = [];
-        try {
-          validateNodes(graph.nodes as never);
-          validateLinks(graph.links as never, graph.nodes);
-        } catch (e) {
-          if (e instanceof DiagramValidationError) errors.push(`${e.field}: ${e.message}`);
-          else errors.push("validation error");
-        }
-        return {
-          data: {
-            valid: errors.length === 0,
-            errors,
-            summary: graph.summary,
-          },
-        };
-      },
-      { detail: { tags: ["Network Diagram"] } },
-    )
+    .use(diagramRoutes())
 
     /* ---------- discovery evidence (Phase 2B) ---------- */
     .post(
       "/internal/discovery/evidence",
       async ({ request, body }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
+        assertInternalToken(request);
         const sources = ["icmp", "snmp", "lldp", "cdp", "arp", "mac", "routing"];
         if (!sources.includes(body.source)) badRequest("source ไม่ถูกต้อง");
         let deviceId: string | null = body.deviceId ?? null;
@@ -3818,10 +3024,7 @@ export function createApp() {
     .post(
       "/internal/traffic/daily",
       async ({ request, body }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) {
-          throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
-        }
+        assertInternalToken(request);
         if (body.rows.length === 0) badRequest("rows ว่าง");
         if (body.rows.length > 500) badRequest("สูงสุด 500 แถวต่อครั้ง");
         let upserted = 0;
@@ -4632,8 +3835,7 @@ export function createApp() {
     .post(
       "/internal/traffic/retention",
       async ({ request, body }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
+        assertInternalToken(request);
         const days = body?.days ?? 90;
         if (!Number.isInteger(days) || days < 1) badRequest("days ต้องมากกว่า 0");
         const cutoff = new Date();
@@ -4836,173 +4038,7 @@ export function createApp() {
     })
 
     /* ---------- user administration (Phase 5c) ---------- */
-    .get("/api/v1/users", async ({ request }) => {
-      const user = await requireUser(request);
-      requirePermission(user, "user.manage");
-      const data = await prisma.user.findMany({
-        orderBy: { username: "asc" },
-        select: {
-          id: true,
-          username: true,
-          fullName: true,
-          email: true,
-          isActive: true,
-          mfaEnabled: true,
-          lastLoginAt: true,
-          roles: { select: { role: { select: { code: true, nameTh: true } } } },
-        },
-      });
-      return { data };
-    })
-    .get("/api/v1/roles", async ({ request }) => {
-      const user = await requireUser(request);
-      requirePermission(user, "user.manage");
-      return { data: await prisma.role.findMany({ orderBy: { code: "asc" }, select: { id: true, code: true, nameTh: true } }) };
-    })
-    .post(
-      "/api/v1/users",
-      async ({ request, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "user.manage");
-        if (body.password.length < 10) badRequest("รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร");
-        const roles = await prisma.role.findMany({ where: { code: { in: body.roles } } });
-        if (roles.length !== body.roles.length) badRequest("มีบทบาทที่ไม่ถูกต้อง");
-        try {
-          const created = await prisma.user.create({
-            data: {
-              username: body.username.trim(),
-              fullName: body.fullName.trim(),
-              email: body.email?.trim() || null,
-              passwordHash: await Bun.password.hash(body.password, { algorithm: "argon2id" }),
-              roles: { create: roles.map((r) => ({ roleId: r.id })) },
-            },
-            select: { id: true, username: true, fullName: true, email: true, isActive: true, mfaEnabled: true },
-          });
-          await writeAudit({
-            actorId: user.id,
-            actorName: user.username,
-            actorIp: clientIp(request),
-            action: "user.create",
-            entityType: "user",
-            entityId: created.id,
-            after: { username: created.username, roles: roles.map((r) => r.code) },
-          });
-          return { data: created };
-        } catch (e) {
-          if (isUniqueViolation(e)) conflict("username นี้มีอยู่แล้ว");
-          throw e;
-        }
-      },
-      {
-        body: t.Object({
-          username: t.String({ minLength: 3 }),
-          fullName: t.String({ minLength: 1 }),
-          email: t.Optional(t.String()),
-          password: t.String({ minLength: 10 }),
-          roles: t.Array(t.String()),
-        }),
-      },
-    )
-    .patch(
-      "/api/v1/users/:id",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "user.manage");
-        const target = await prisma.user.findUnique({
-          where: { id: params.id },
-          include: { roles: { include: { role: true } } },
-        });
-        if (!target) notFound("ผู้ใช้");
-        if (target.id === user.id && body.isActive === false) badRequest("ปิดใช้งานบัญชีตนเองไม่ได้");
-        const isSuper = target.roles.some((r) => r.role.code === "super_admin");
-        if (isSuper && (body.isActive === false || (body.roles && !body.roles.includes("super_admin")))) {
-          const others = await prisma.user.count({
-            where: { isActive: true, id: { not: target.id }, roles: { some: { role: { code: "super_admin" } } } },
-          });
-          if (others === 0) conflict("ต้องมี super_admin ที่ใช้งานอย่างน้อย 1 คน");
-        }
-        const roles = body.roles ? await prisma.role.findMany({ where: { code: { in: body.roles } } }) : null;
-        if (body.roles && roles && roles.length !== body.roles.length) badRequest("มีบทบาทที่ไม่ถูกต้อง");
-        const updated = await prisma.user.update({
-          where: { id: target.id },
-          data: {
-            ...(body.fullName !== undefined ? { fullName: body.fullName.trim() } : {}),
-            ...(body.email !== undefined ? { email: body.email?.trim() || null } : {}),
-            ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-            ...(roles
-              ? { roles: { deleteMany: {}, create: roles.map((r) => ({ roleId: r.id })) } }
-              : {}),
-          },
-          select: { id: true, username: true, fullName: true, email: true, isActive: true, mfaEnabled: true },
-        });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "user.update",
-          entityType: "user",
-          entityId: target.id,
-          before: { isActive: target.isActive, roles: target.roles.map((r) => r.role.code) },
-          after: { isActive: updated.isActive, roles: roles?.map((r) => r.code) ?? target.roles.map((r) => r.role.code) },
-        });
-        return { data: updated };
-      },
-      {
-        body: t.Object({
-          fullName: t.Optional(t.String()),
-          email: t.Optional(t.String()),
-          isActive: t.Optional(t.Boolean()),
-          roles: t.Optional(t.Array(t.String())),
-        }),
-      },
-    )
-    .post("/api/v1/users/:id/reset-mfa", async ({ request, params }) => {
-      const user = await requireUser(request);
-      requirePermission(user, "user.manage");
-      const target = await prisma.user.findUnique({ where: { id: params.id } });
-      if (!target) notFound("ผู้ใช้");
-      const updated = await prisma.user.update({
-        where: { id: target.id },
-        data: { mfaEnabled: false, mfaSecret: null },
-        select: { id: true, username: true, mfaEnabled: true },
-      });
-      await prisma.session.deleteMany({ where: { userId: target.id } });
-      await writeAudit({
-        actorId: user.id,
-        actorName: user.username,
-        actorIp: clientIp(request),
-        action: "user.reset_mfa",
-        entityType: "user",
-        entityId: target.id,
-        after: { mfaEnabled: false },
-      });
-      return { data: updated };
-    })
-    .post(
-      "/api/v1/users/:id/reset-password",
-      async ({ request, params, body }) => {
-        const user = await requireUser(request);
-        requirePermission(user, "user.manage");
-        const target = await prisma.user.findUnique({ where: { id: params.id } });
-        if (!target) notFound("ผู้ใช้");
-        if (body.password.length < 10) badRequest("รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร");
-        await prisma.user.update({
-          where: { id: target.id },
-          data: { passwordHash: await Bun.password.hash(body.password, { algorithm: "argon2id" }) },
-        });
-        await prisma.session.deleteMany({ where: { userId: target.id } });
-        await writeAudit({
-          actorId: user.id,
-          actorName: user.username,
-          actorIp: clientIp(request),
-          action: "user.reset_password",
-          entityType: "user",
-          entityId: target.id,
-        });
-        return { ok: true };
-      },
-      { body: t.Object({ password: t.String({ minLength: 10 }) }) },
-    )
+    .use(userRoutes())
 
     /* ---------- vulnerability / firewall review (Phase 5d) ---------- */
     .get(
@@ -5229,8 +4265,7 @@ export function createApp() {
     .post(
       "/internal/security/auth-failures",
       async ({ request, body }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
+        assertInternalToken(request);
         const events = body?.events ?? [];
         if (!Array.isArray(events) || events.length === 0 || events.length > 500) badRequest("events ต้องมี 1–500 รายการ");
         try {
@@ -5696,10 +4731,7 @@ export function createApp() {
     .post(
       "/internal/email/process",
       async ({ request, body }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) {
-          throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
-        }
+        assertInternalToken(request);
         const limit = body?.limit ?? 20;
         if (!Number.isInteger(limit) || limit < 1 || limit > 100) badRequest("limit ต้องเป็น 1–100");
         const result = await processEmailOutbox(limit);
@@ -5721,10 +4753,7 @@ export function createApp() {
     .post(
       "/internal/config/retention",
       async ({ request, body }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) {
-          throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
-        }
+        assertInternalToken(request);
         const days = body?.days ?? Number(process.env.CONFIG_RETENTION_DAYS ?? 365);
         const keepLatest = body?.keepLatest ?? Number(process.env.CONFIG_RETENTION_KEEP ?? 5);
         if (!Number.isFinite(days) || days < 1) badRequest("days ต้องมากกว่า 0");
@@ -5747,10 +4776,7 @@ export function createApp() {
     /* ---------- internal: Oxidized config capture ---------- */    .post(
       "/internal/configs/:deviceId",
       async ({ request, params, body, set }) => {
-        const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${config.internalToken}`) {
-          throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
-        }
+        assertInternalToken(request);
         const device = await prisma.device.findUnique({ where: { id: params.deviceId } });
         if (!device) notFound("อุปกรณ์");
         if (!body.filename.trim()) badRequest("ต้องระบุชื่อไฟล์");
@@ -5804,10 +4830,7 @@ export function createApp() {
 
     /* ---------- internal: Alertmanager webhook ---------- */
     .post("/internal/alerts", async ({ request, body }) => {
-      const auth = request.headers.get("authorization") ?? "";
-      if (auth !== `Bearer ${config.internalToken}`) {
-        throw new ApiError(401, "UNAUTHENTICATED", "โทเคนภายในไม่ถูกต้อง");
-      }
+      assertInternalToken(request);
       const payload = body as { alerts?: Array<{ fingerprint?: string; status?: string; labels?: Record<string, string>; annotations?: Record<string, string>; startsAt?: string; value?: string }> };
       const items = payload.alerts ?? [];
       let created = 0;

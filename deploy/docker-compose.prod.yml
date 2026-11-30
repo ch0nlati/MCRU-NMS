@@ -46,6 +46,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-nms}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nms}?schema=public
       MASTER_KEY: ${MASTER_KEY:?MASTER_KEY ต้องถูกกำหนด (hex 64 ตัว)}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?INTERNAL_TOKEN ต้องถูกกำหนด}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL ต้องถูกกำหนด}
+      COOKIE_SECURE: "true"
       CONFIG_REPO_PATH: /data/config-repo
       TRAFFIC_STORAGE_GB: ${TRAFFIC_STORAGE_GB:-51200}
       SIEM_SYNC_INTERVAL_MS: ${SIEM_SYNC_INTERVAL_MS:-900000}

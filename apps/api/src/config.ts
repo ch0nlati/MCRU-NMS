@@ -1,9 +1,14 @@
+const env = process.env.NODE_ENV ?? "development";
+const cookieSecure =
+  process.env.COOKIE_SECURE === "true" ||
+  (env === "production" && process.env.COOKIE_SECURE !== "false");
+
 export const config = {
-  env: process.env.NODE_ENV ?? "development",
+  env,
   port: Number(process.env.PORT ?? 4000),
   internalToken: process.env.INTERNAL_TOKEN ?? "dev-internal-token-change-me",
   sessionHours: Number(process.env.SESSION_TTL_HOURS ?? 8),
-  cookieSecure: process.env.COOKIE_SECURE === "true",
+  cookieSecure,
   dataOrigins: process.env.NMS_DATA_ORIGINS ?? "simulated",
   metricsProvider:
     process.env.METRICS_PROVIDER ??

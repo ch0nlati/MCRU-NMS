@@ -8,6 +8,7 @@ import { publish } from "./events.ts";
 import { getDeviceHealth } from "./metrics.ts";
 import { resolveTopologyStatus } from "./topologyStatus.ts";
 import { pruneTopologySnapshots, snapshotIfDue } from "./topologySnapshot.ts";
+import { pruneExpiredSessions } from "./sessionCleanup.ts";
 
 let timers: Array<ReturnType<typeof setInterval>> = [];
 let started = false;
@@ -21,6 +22,8 @@ let lastTopologyAt: string | null = null;
 let lastTopologyResult: string | null = null;
 let lastSnapshotAt: string | null = null;
 let lastSnapshotResult: string | null = null;
+let lastSessionCleanupAt: string | null = null;
+let lastSessionCleanupResult: string | null = null;
 const topologyStatusCache = new Map<string, string>();
 let lastPushNotifyAt = 0;
 
@@ -67,6 +70,7 @@ export function startScheduler() {
   const snapshotCheckMs = num(process.env.TOPOLOGY_SNAPSHOT_CHECK_MS, 300_000);
   const snapshotDays = num(process.env.TOPOLOGY_SNAPSHOT_RETENTION_DAYS, 90);
   const snapshotKeep = num(process.env.TOPOLOGY_SNAPSHOT_KEEP, 10);
+  const sessionCleanupMs = num(process.env.SESSION_CLEANUP_INTERVAL_MS, 6 * 3_600_000);
   const retentionDays = num(process.env.CONFIG_RETENTION_DAYS, 365);
   const keepLatest = num(process.env.CONFIG_RETENTION_KEEP, 5);
 
@@ -167,6 +171,14 @@ export function startScheduler() {
     if (lease.result!.created > 0 || lease.result!.deleted > 0) console.log(`[scheduler] topology snapshots ${lastSnapshotResult}`);
   };
 
+  const runSessionCleanup = async () => {
+    const lease = await withLease("session-cleanup", Math.max(config.schedulerLeaseMs, 60_000), () => pruneExpiredSessions());
+    if (!lease.ran) return;
+    lastSessionCleanupAt = new Date().toISOString();
+    lastSessionCleanupResult = `deleted=${lease.result!}`;
+    if (lease.result! > 0) console.log(`[scheduler] sessions ${lastSessionCleanupResult}`);
+  };
+
   timers = [
     setInterval(() => void runEmail().catch((e) => console.error("[scheduler] email error", e)), emailMs),
     setInterval(() => void runRetention().catch((e) => console.error("[scheduler] retention error", e)), retentionMs),
@@ -174,6 +186,7 @@ export function startScheduler() {
     setInterval(() => void runSiem().catch((e) => console.error("[scheduler] siem error", e)), siemMs),
     setInterval(() => void runTopology().catch((e) => console.error("[scheduler] topology error", e)), topologyMs),
     setInterval(() => void runSnapshots().catch((e) => console.error("[scheduler] snapshot error", e)), snapshotCheckMs),
+    setInterval(() => void runSessionCleanup().catch((e) => console.error("[scheduler] session cleanup error", e)), sessionCleanupMs),
   ];
   setTimeout(() => void runEmail(), 5_000);
   setTimeout(() => void runRetention(), 15_000);
@@ -181,8 +194,9 @@ export function startScheduler() {
   setTimeout(() => void runSiem(), 25_000);
   setTimeout(() => void runTopology(), 10_000);
   setTimeout(() => void runSnapshots(), 35_000);
+  setTimeout(() => void runSessionCleanup(), 40_000);
   console.log(
-    `[scheduler] started email=${emailMs}ms retention=${retentionMs}ms push=${pushMs}ms siem=${siemMs}ms topology=${topologyMs}ms snapshotCheck=${snapshotCheckMs}ms (days=${retentionDays}, keep=${keepLatest})`,
+    `[scheduler] started email=${emailMs}ms retention=${retentionMs}ms push=${pushMs}ms siem=${siemMs}ms topology=${topologyMs}ms snapshotCheck=${snapshotCheckMs}ms sessionCleanup=${sessionCleanupMs}ms (days=${retentionDays}, keep=${keepLatest})`,
   );
   return { started: true };
 }
@@ -202,6 +216,8 @@ export function schedulerStatus() {
     lastTopologyResult,
     lastSnapshotAt,
     lastSnapshotResult,
+    lastSessionCleanupAt,
+    lastSessionCleanupResult,
     emailMode: config.emailMode,
     gitRemote: config.gitRemote ? "configured" : null,
     leaseMs: config.schedulerLeaseMs,

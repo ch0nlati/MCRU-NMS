@@ -23,7 +23,7 @@ RUN mkdir -p apps/api/node_modules/@mcru packages/db/node_modules/@mcru node_mod
   && ln -sfn /app/packages/shared node_modules/@mcru/shared \
   && ln -sfn /app/packages/shared packages/db/node_modules/@mcru/shared
 # PDF export ต้องใช้ Chromium + ฟอนต์ไทย
-RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-thai-tlwg ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-thai-tlwg ca-certificates git \
   && apt-get upgrade -y \
   && rm -rf /var/lib/apt/lists/*
 ENV CHROME_PATH=/usr/bin/chromium
