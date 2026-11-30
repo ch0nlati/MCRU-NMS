@@ -71,8 +71,16 @@ verify:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
   before_script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - export IMAGE_REPO="$(echo "$CI_REGISTRY_IMAGE" | tr '[:upper:]' '[:lower:]')"
+    - >
+      if [ -n "$CI_REGISTRY" ] && [ -n "$CI_REGISTRY_USER" ] && [ -n "$CI_REGISTRY_PASSWORD" ]; then
+        echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY";
+        export IMAGE_REPO="$(echo "$CI_REGISTRY_IMAGE" | tr '[:upper:]' '[:lower:]')";
+        export PUSH_IMAGE=1;
+      else
+        export IMAGE_REPO="mcru-nms-ci";
+        export PUSH_IMAGE=0;
+        echo "Container Registry ยังไม่ถูกเปิด — build-only (ไม่ push)";
+      fi
   needs: ["verify"]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -82,13 +90,13 @@ build-api:
   extends: .build-image
   script:
     - docker build -f deploy/Dockerfile.api -t "$IMAGE_REPO/api:$CI_COMMIT_SHA" .
-    - docker push "$IMAGE_REPO/api:$CI_COMMIT_SHA"
+    - if [ "$PUSH_IMAGE" = "1" ]; then docker push "$IMAGE_REPO/api:$CI_COMMIT_SHA"; else echo "skip push api (no registry)"; fi
 
 build-web:
   extends: .build-image
   script:
     - docker build -f deploy/Dockerfile.web --build-arg API_INTERNAL_URL=http://api:4000 -t "$IMAGE_REPO/web:$CI_COMMIT_SHA" .
-    - docker push "$IMAGE_REPO/web:$CI_COMMIT_SHA"
+    - if [ "$PUSH_IMAGE" = "1" ]; then docker push "$IMAGE_REPO/web:$CI_COMMIT_SHA"; else echo "skip push web (no registry)"; fi
 
 # ---------------------------------------------------------------------------
 # 3) Trivy scan (CRITICAL/HIGH block)
@@ -106,8 +114,7 @@ build-web:
         --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1
         "$IMAGE_REPO/$IMAGE_NAME:$CI_COMMIT_SHA"
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
+    - if: $CI_REGISTRY
 
 scan-api:
   extends: .scan-image
