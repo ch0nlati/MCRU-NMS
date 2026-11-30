@@ -34,7 +34,7 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://nms:nms_ci@127.0.0.1:5432/nms_test?schema=public
-      INTERNAL_TOKEN: ci-internal-token
+      INTERNAL_TOKEN: test-token
       MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       NODE_ENV: test
       NEXT_TELEMETRY_DISABLED: "1"
