@@ -158,7 +158,6 @@ deploy:
     - export IMAGE_REPO="${HARBOR_REGISTRY}/${HARBOR_PROJECT}"
     - ssh "$DEPLOY_USER@$DEPLOY_HOST"
         "cd '$DEPLOY_PATH' &&
-         echo '$HARBOR_PASSWORD' | docker login '$HARBOR_REGISTRY' -u '$HARBOR_USERNAME' --password-stdin &&
          export API_IMAGE='$IMAGE_REPO/mcru-nms-api:$DEPLOY_TAG' &&
          export WEB_IMAGE='$IMAGE_REPO/mcru-nms-web:$DEPLOY_TAG' &&
          docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.prebuilt.yml --env-file deploy/.env.production pull api web &&
