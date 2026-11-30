@@ -74,7 +74,21 @@ apps/api/src/routes/
 - CSP UI smoke: login → `/diagrams` โหลดได้ ไม่มี CSP violation
 - production HSTS/Cookie/Secure/Git ตรวจแล้ว
 
-## 6. ยังไม่ทำ
+## 6. Harbor images
+
+push แล้ว:
+
+```text
+harbor.mcru.ac.th/mcrunetwork/mcru-nms-api:phase7
+  digest sha256:05e51a44cd037ba24b02b9069a5ef6312465800963601ee274cf8fd4ca86a76c
+
+harbor.mcru.ac.th/mcrunetwork/mcru-nms-web:phase7
+  digest sha256:baa13164df8794c1fc39e86909f7b1b16eeacecb858a42e81ef1a0cff86db106
+```
+
+production stack ดึงจาก Harbor และ healthy แล้ว
+
+## 7. ยังไม่ทำ
 
 - CSP ยังใช้ `unsafe-inline` (Next inline bootstrap) — ควรใช้ nonce/hash
 - Session cleanup interval 6h; ปรับได้ด้วย `SESSION_CLEANUP_INTERVAL_MS`
