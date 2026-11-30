@@ -29,6 +29,7 @@
 - [GitLab CI/CD](10-gitlab-ci.md)
 - [app.ts Domain Refactor](11-refactor.md)
 - [Security hardening fixes](12-security-fixes.md)
+- [Server deployment](13-server-deployment.md)
 
 ## หลักการ
 
