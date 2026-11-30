@@ -4,7 +4,7 @@ GitLab project: `https://gitlab.mcru.ac.th/network/MCRU-NMS`
 GitLab user: `chonlati`
 
 > URL ตอบ `404` เมื่อยังไม่ authenticate — เป็นพฤติกรรมปกติของ private project
-> ยังไม่มี git repo/remote ภายใน `greenfield`; ต้อง init/push ก่อน pipeline ทำงาน
+> push ขึ้น GitLab แล้วที่ commit `f7ae452` (merge initial commit)
 
 ## 1. Pipeline `.gitlab-ci.yml`
 
@@ -53,13 +53,14 @@ Image path ถูก lowercase อัตโนมัติ (`MCRU-NMS` → `mcru
 
 ## 4. Push ครั้งแรก
 
+push แล้วเมื่อ 30 พ.ย. 2569:
+
+- commit `c2e3b2a` (Phase 1–8)
+- merge `cf2e099` Initial commit → `f7ae452`
+- remote `main` ชี้ `f7ae452`
+
 ```powershell
 cd D:\NMS_MCRU_deepseek\greenfield
-git init
-git add .
-git commit -m "MCRU-NMS Phase 1-8 + GitLab CI"
-git branch -M main
-git remote add origin https://gitlab.mcru.ac.th/network/MCRU-NMS.git
 git push -u origin main
 ```
 
@@ -77,7 +78,7 @@ git push -u origin main
 
 ## 6. ข้อจำกัด
 
-- ยังไม่ได้ push ขึ้น GitLab จากเครื่องนี้ (ไม่มี credential)
-- URL 404 ต้องยืนยันว่า project มีอยู่และ user `chonlati` มีสิทธิ์
+- push แล้ว; pipeline #12 กำลังรอ runner pull `postgres:16-alpine`
 - Runner ต้องมี privileged mode สำหรับ Docker build
 - Production ต้อง login GitLab Registry ได้
+- ต้องตั้ง CI/CD variables ก่อน deploy
