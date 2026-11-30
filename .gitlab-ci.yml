@@ -84,8 +84,7 @@ verify:
       fi
   needs: ["verify"]
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG
+    - if: $CI_REGISTRY
 
 build-api:
   extends: .build-image
