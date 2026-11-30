@@ -121,6 +121,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:-admin@example.ac.th}
     volumes:
       - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
       - caddydata:/data
       - caddyconfig:/config
     security_opt:

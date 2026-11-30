@@ -1,7 +1,7 @@
 # Caddy สำหรับ server ที่มี reverse proxy เดิมจอง 80/443
 # ใช้ TLS ภายใน (self-signed) และเปิดที่ 8443 ภายนอก
-https://10.190.0.228 {
-	tls internal
+:443 {
+	tls /certs/server.crt /certs/server.key
 	encode zstd gzip
 
 	handle /api/* {
