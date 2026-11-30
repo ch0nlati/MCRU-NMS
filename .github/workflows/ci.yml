@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: typecheck / tests / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nms_test
+          POSTGRES_USER: nms
+          POSTGRES_PASSWORD: nms_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nms -d nms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://nms:nms_ci@127.0.0.1:5432/nms_test?schema=public
+      INTERNAL_TOKEN: ci-internal-token
+      MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      NODE_ENV: test
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Prisma generate / migrate
+        run: |
+          bun run --cwd packages/db generate
+          bun run db:migrate
+      - name: Seed test data
+        run: bun run db:seed
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Unit/API tests
+        run: bun test --timeout 30000 packages apps/api
+      - name: Web build
+        run: bun run --cwd apps/web build
+      - name: Docker image build (no push)
+        run: |
+          docker build -f deploy/Dockerfile.api -t mcru-nms-api:ci .
+          docker build -f deploy/Dockerfile.web -t mcru-nms-web:ci --build-arg API_INTERNAL_URL=http://api:4000 .
+      - name: Trivy API image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: mcru-nms-api:ci
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Trivy Web image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: mcru-nms-web:ci
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"

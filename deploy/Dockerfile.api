@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+FROM oven/bun:1.4.2 AS deps
+WORKDIR /app
+COPY package.json bun.lock tsconfig.base.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN bun install --frozen-lockfile
+COPY packages/db packages/db
+COPY packages/shared packages/shared
+COPY apps/api apps/api
+COPY tools tools
+RUN bun x prisma generate --schema packages/db/prisma/schema.prisma
+
+FROM oven/bun:1.4.2-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=deps /app /app
+RUN mkdir -p apps/api/node_modules/@mcru packages/db/node_modules/@mcru node_modules/@mcru \
+  && ln -sfn /app/packages/db apps/api/node_modules/@mcru/db \
+  && ln -sfn /app/packages/shared apps/api/node_modules/@mcru/shared \
+  && ln -sfn /app/packages/db node_modules/@mcru/db \
+  && ln -sfn /app/packages/shared node_modules/@mcru/shared \
+  && ln -sfn /app/packages/shared packages/db/node_modules/@mcru/shared
+# PDF export ต้องใช้ Chromium + ฟอนต์ไทย
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-thai-tlwg ca-certificates \
+  && apt-get upgrade -y \
+  && rm -rf /var/lib/apt/lists/*
+ENV CHROME_PATH=/usr/bin/chromium
+EXPOSE 4000
+CMD ["bun", "apps/api/src/index.ts"]

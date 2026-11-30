@@ -1,0 +1,75 @@
+groups:
+  - name: mcru-nms
+    rules:
+      - alert: McruApiDown
+        expr: up{job="mcru-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MCRU-NMS API down"
+          description: "Prometheus scrape api:4000 failed for 2 minutes."
+
+      - alert: McruDatabaseDown
+        expr: mcru_db_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MCRU-NMS database unreachable"
+          description: "API reports mcru_db_up=0."
+
+      - alert: McruCriticalAlertsOpen
+        expr: mcru_critical_alerts > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Critical network alerts open"
+          description: "{{ $value }} critical alert(s) open/ack in NMS."
+
+      - alert: McruHigh5xxRate
+        expr: sum(rate(mcru_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(mcru_http_requests_total[5m])), 0.001) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCRU-NMS API 5xx > 5%"
+          description: "5xx ratio {{ $value | humanizePercentage }} over 5 minutes."
+
+      - alert: McruSchedulerStale
+        expr: time() - mcru_scheduler_last_topology_timestamp > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Topology scheduler stale"
+          description: "No topology status check for > 30 minutes."
+
+      - alert: McruBackupStale
+        expr: time() - mcru_backup_last_success_timestamp_seconds > 129600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MCRU-NMS backup stale (>36h)"
+          description: "Last successful backup was {{ $value | humanizeDuration }} ago."
+
+      - alert: McruHttpsDown
+        expr: probe_success{job="mcru-blackbox"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MCRU-NMS HTTPS login down"
+          description: "Blackbox HTTPS probe to Caddy failed for 2 minutes."
+
+      - alert: McruTlsCertExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="mcru-blackbox",instance!="https://caddy/login"} - time() < 1209600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCRU-NMS TLS certificate expires < 14 days"
+          description: "Certificate remaining: {{ $value | humanizeDuration }}."
+

@@ -1,0 +1,136 @@
+# MCRU-NMS production compose — ใช้กับ deploy/.env.production
+name: mcru-nms
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nms}
+      POSTGRES_USER: ${POSTGRES_USER:-nms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD ต้องถูกกำหนด}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nms} -d ${POSTGRES_DB:-nms}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  api-init:
+    image: alpine:3.21
+    restart: "no"
+    volumes:
+      - configdata:/data
+    command: ["sh", "-c", "chown -R 1000:1000 /data"]
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on:
+      db:
+        condition: service_healthy
+      api-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nms}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nms}?schema=public
+      MASTER_KEY: ${MASTER_KEY:?MASTER_KEY ต้องถูกกำหนด (hex 64 ตัว)}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?INTERNAL_TOKEN ต้องถูกกำหนด}
+      CONFIG_REPO_PATH: /data/config-repo
+      TRAFFIC_STORAGE_GB: ${TRAFFIC_STORAGE_GB:-51200}
+      SIEM_SYNC_INTERVAL_MS: ${SIEM_SYNC_INTERVAL_MS:-900000}
+      SYSLOG_UDP_PORT: ${SYSLOG_UDP_PORT:-0}
+      SYSLOG_TCP_PORT: ${SYSLOG_TCP_PORT:-0}
+      SYSLOG_TLS_PORT: ${SYSLOG_TLS_PORT:-0}
+      SYSLOG_TLS_CERT: ${SYSLOG_TLS_CERT:-/run/secrets/syslog/server.crt}
+      SYSLOG_TLS_KEY: ${SYSLOG_TLS_KEY:-/run/secrets/syslog/server.key}
+    command: ["sh", "-c", "bun run --cwd packages/db migrate:deploy && bun apps/api/src/index.ts"]
+    volumes:
+      - configdata:/data
+      - ./certs:/run/secrets/syslog:ro
+    ports:
+      - "${SYSLOG_UDP_PORT:-5514}:${SYSLOG_UDP_PORT:-5514}/udp"
+      - "${SYSLOG_TLS_PORT:-6514}:${SYSLOG_TLS_PORT:-6514}/tcp"
+    healthcheck:
+      test: ["CMD-SHELL", "bun -e \"fetch('http://127.0.0.1:4000/internal/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        API_INTERNAL_URL: http://api:4000
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:4000
+      PORT: 3000
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/login >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.ac.th}
+    volumes:
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  pgdata:
+  configdata:
+  caddydata:
+  caddyconfig:

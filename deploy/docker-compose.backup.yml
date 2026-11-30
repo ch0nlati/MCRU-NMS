@@ -1,0 +1,23 @@
+name: mcru-nms
+
+services:
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nms}
+      POSTGRES_USER: ${POSTGRES_USER:-nms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
+      POSTGRES_HOST: db
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+    volumes:
+      - ../backups:/backups
+      - ./backup:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/run.sh"]
+
+networks:
+  default:
+    name: mcru-nms_default
+    external: true

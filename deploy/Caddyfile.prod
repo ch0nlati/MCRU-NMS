@@ -1,0 +1,31 @@
+{
+	email {$ACME_EMAIL:admin@example.ac.th}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# TLS 1.2+ (Caddy จะขอ certificate จาก ACME อัตโนมัติ)
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle /internal/* {
+		respond "Not Found" 404
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		-Server
+	}
+}

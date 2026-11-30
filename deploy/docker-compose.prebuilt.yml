@@ -1,0 +1,8 @@
+# ใช้ image ที่ build/pin แล้ว (release/UAT) — ไม่ build ระหว่าง deploy
+# docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.prebuilt.yml --env-file deploy/.env.production up -d --no-build
+name: mcru-nms
+services:
+  api:
+    image: ${API_IMAGE:-mcru-nms-api:phase2h}
+  web:
+    image: ${WEB_IMAGE:-mcru-nms-web:phase2h}

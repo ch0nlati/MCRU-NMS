@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+*.log
+.env
+.env.local
+deploy/.env.production
+deploy/certs/*.key
+deploy/certs/*.crt
+deploy/certs/*.csr
+deploy/certs/*.srl
+.tmp/
+.DS_Store
+coverage/
+*.tsbuildinfo
+var/
+backups/

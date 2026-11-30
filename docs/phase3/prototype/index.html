@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCRU-NMS — Prototype (ข้อมูลจำลอง)</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --surface:#fff; --text:#111827; --muted:#6b7280; --border:#e5e7eb;
+    --primary:#0f5e63; --primary-weak:#e6f2f2;
+    --critical:#b91c1c; --high:#ea580c; --medium:#ca8a04; --low:#6b7280;
+    --ok:#15803d; --down:#b91c1c; --unknown:#9ca3af;
+    --radius:8px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans Thai","Sarabun","Segoe UI",sans-serif;font-size:14px;line-height:1.6}
+  .envbar{background:#4c1d95;color:#fff;font-size:12px;padding:6px 16px;text-align:center;letter-spacing:.2px}
+  .topbar{display:flex;align-items:center;gap:16px;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 20px;position:sticky;top:0;z-index:20}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--primary)}
+  .brand .logo{width:30px;height:30px;border-radius:8px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:13px}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+  .spacer{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--muted);background:#fafafa}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .dot.ok{background:var(--ok)} .dot.down{background:var(--down)} .dot.unknown{background:var(--unknown)}
+  .user{display:flex;align-items:center;gap:8px;font-size:12px}
+  .avatar{width:28px;height:28px;border-radius:50%;background:var(--primary-weak);color:var(--primary);display:grid;place-items:center;font-weight:700}
+  .layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 96px)}
+  .sidebar{background:var(--surface);border-right:1px solid var(--border);padding:14px 10px}
+  .nav-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:14px 8px 6px}
+  .nav button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--text);padding:8px 10px;border-radius:6px;cursor:pointer;font:inherit}
+  .nav button:hover{background:#f3f4f6}
+  .nav button.active{background:var(--primary-weak);color:var(--primary);font-weight:600}
+  .nav .ico{width:18px;text-align:center;opacity:.8}
+  main{padding:20px 24px 40px;max-width:1500px}
+  .page-header{display:flex;align-items:flex-start;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+  h1{font-size:24px;margin:0}
+  .ref{font-size:12px;color:var(--muted);margin-top:2px}
+  .page-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .btn{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer;font:inherit}
+  .btn:hover{background:#f9fafb}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.primary:hover{filter:brightness(1.05)}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.danger{border-color:var(--critical);color:var(--critical)}
+  .grid{display:grid;gap:14px}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+  .card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  .card h2 .hint{font-size:11px;color:var(--muted);font-weight:400;margin-left:auto}
+  .stat .n{font-size:28px;font-weight:700;line-height:1.2}
+  .stat .l{color:var(--muted);font-size:12px}
+  .stat .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;border:1px solid transparent}
+  .b-critical{background:#fee2e2;color:var(--critical);border-color:#fecaca}
+  .b-high{background:#ffedd5;color:#9a3412;border-color:#fed7aa}
+  .b-medium{background:#fef9c3;color:#854d0e;border-color:#fde68a}
+  .b-low{background:#f3f4f6;color:#4b5563;border-color:#e5e7eb}
+  .b-ok{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+  .b-run{background:#dbeafe;color:#1e40af;border-color:#bfdbfe}
+  .b-sim{background:#ede9fe;color:#5b21b6;border-color:#ddd6fe}
+  .muted{color:var(--muted)}
+  .small{font-size:12px}
+  .mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:600;background:#fafafa}
+  tr:last-child td{border-bottom:0}
+  .table-wrap{overflow:auto}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0}
+  .stepper{display:flex;flex-direction:column;gap:0}
+  .step{display:grid;grid-template-columns:26px 1fr;gap:10px;position:relative;padding-bottom:14px}
+  .step:not(:last-child)::before{content:"";position:absolute;left:12px;top:26px;bottom:0;width:2px;background:var(--border)}
+  .step .b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:#f3f4f6;color:var(--muted);border:1px solid var(--border);z-index:1}
+  .step.done .b{background:var(--ok);border-color:var(--ok);color:#fff}
+  .step.now .b{background:var(--primary);border-color:var(--primary);color:#fff}
+  .step .t{font-weight:600}
+  .step .m{font-size:12px;color:var(--muted)}
+  .sla{height:8px;background:#f3f4f6;border-radius:999px;overflow:hidden;margin:8px 0 4px}
+  .sla > i{display:block;height:100%;background:var(--medium)}
+  .banner{border:1px solid #ddd6fe;background:#f5f3ff;color:#4c1d95;border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:14px}
+  .warn{border:1px solid #fde68a;background:#fffbeb;color:#854d0e;border-radius:8px;padding:10px 12px;font-size:13px}
+  .okbox{border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:8px;padding:10px 12px;font-size:13px}
+  .errbox{border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:13px}
+  .form-row{display:grid;grid-template-columns:160px 1fr;gap:8px;align-items:center;margin-bottom:8px}
+  .form-row label{color:var(--muted);font-size:12px}
+  .input,select,textarea{border:1px solid var(--border);border-radius:6px;padding:7px 9px;font:inherit;background:#fff;width:100%}
+  .checks{display:flex;gap:8px;align-items:center}
+  .chart{width:100%;height:170px}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .timeline{list-style:none;margin:0;padding:0}
+  .timeline li{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:13px}
+  .timeline li:last-child{border-bottom:0}
+  .timeline time{color:var(--muted);font-size:12px}
+  .view{display:none}
+  .view.active{display:block}
+  #toast{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .toast{background:#111827;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.18);max-width:360px}
+  .toast.ok{background:#065f46}
+  .toast.warn{background:#92400e}
+  .origin{font-size:11px;color:#5b21b6;background:#ede9fe;border:1px solid #ddd6fe;border-radius:999px;padding:1px 7px;margin-left:6px}
+  .footnote{font-size:12px;color:var(--muted);margin-top:14px}
+  @media (max-width:1180px){ .g4{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr}
+    .sidebar{border-right:0;border-bottom:1px solid var(--border)}
+    .nav{display:flex;flex-wrap:wrap;gap:4px}
+    .nav-label{display:none}
+    .g2,.g3,.g4{grid-template-columns:1fr}
+    main{padding:14px}
+    .kv{grid-template-columns:120px 1fr}
+    .form-row{grid-template-columns:1fr}
+  }
+  @media print{ .topbar,.sidebar,.envbar,.page-actions,.btn{display:none!important} main{padding:0} body{background:#fff} .card{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="envbar">สภาพแวดล้อม: ต้นแบบ (Prototype) — ข้อมูลจำลองทั้งหมด · ไม่ใช่ระบบจริง · ห้ามใช้ตัดสินใจปฏิบัติงาน</div>
+
+<header class="topbar">
+  <div class="brand"><div class="logo">N</div><div>MCRU-NMS<small>ระบบบริหารจัดการเครือข่าย มหาวิทยาลัยราชภัฏหมู่บ้านจอมบึง</small></div></div>
+  <div class="spacer"></div>
+  <span class="pill"><span class="dot ok"></span> เชื่อมต่อแบบ Real-time</span>
+  <div class="user"><div class="avatar">ส</div><div>สมชาย ใจดี<br><span class="muted small">ผู้ดูแลเครือข่าย · ผู้อนุมัติ</span></div></div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="nav-label">เมนู</div>
+    <nav class="nav" id="nav">
+      <button data-view="dashboard" class="active"><span class="ico">▦</span> ภาพรวม</button>
+      <button data-view="incident"><span class="ico">⚠</span> เหตุขัดข้อง</button>
+      <button data-view="change"><span class="ico">⇄</span> การเปลี่ยนแปลง</button>
+      <button data-view="checklist"><span class="ico">☑</span> ตรวจประจำวัน</button>
+    </nav>
+    <div class="nav-label">ตัวอย่างอื่น (ไม่อยู่ในต้นแบบ)</div>
+    <nav class="nav">
+      <button disabled><span class="ico">◈</span> ผังเครือข่าย</button>
+      <button disabled><span class="ico">▤</span> อุปกรณ์</button>
+      <button disabled><span class="ico">◔</span> ประสิทธิภาพ</button>
+      <button disabled><span class="ico">◈</span> ความปลอดภัย</button>
+      <button disabled><span class="ico">▦</span> รายงาน</button>
+    </nav>
+  </aside>
+
+  <main>
+    <!-- ================= DASHBOARD ================= -->
+    <section id="view-dashboard" class="view active">
+      <div class="page-header">
+        <div>
+          <h1>ภาพรวมเครือข่าย</h1>
+          <div class="ref">อ้างอิงคู่มือ: 4.2.1 (Fault), 4.2.2 (Performance) · ข้อมูล ณ 27 พ.ย. 2569 11:04</div>
+        </div>
+        <div class="page-actions">
+          <button class="btn">ส่งออกรายงาน</button>
+          <button class="btn primary" onclick="toast('ต้นแบบ: เปิดฟอร์มเพิ่มอุปกรณ์')">เพิ่มอุปกรณ์</button>
+        </div>
+      </div>
+
+      <div class="banner">แถบนี้แสดงเฉพาะสภาพแวดล้อมที่ไม่ใช่ Production — ข้อมูลอุปกรณ์ขึ้นต้นด้วย <span class="mono">sim-</span> และ IP อยู่ในช่วงเอกสาร RFC 5737</div>
+
+      <div class="grid g4" style="margin-bottom:14px">
+        <div class="card stat"><div class="l">อุปกรณ์ทั้งหมด</div><div class="n">128</div><div class="sub">Core 2 · Distribution 12 · Access 74 · AP 40</div></div>
+        <div class="card stat"><div class="l">ออนไลน์</div><div class="n" style="color:var(--ok)">124</div><div class="sub">96.9%</div></div>
+        <div class="card stat"><div class="l">ออฟไลน์</div><div class="n" style="color:var(--down)">2</div><div class="sub">sim-ap-aks-114 · sim-ap-lib-07</div></div>
+        <div class="card stat"><div class="l">แจ้งเตือนค้าง</div><div class="n" style="color:var(--high)">5</div><div class="sub">วิกฤต 1 · สูง 2 · ปานกลาง 2</div></div>
+      </div>
+
+      <div class="grid g2" style="margin-bottom:14px">
+        <div class="card">
+          <h2>สถานะลิงก์อินเทอร์เน็ต <span class="hint">อ้างอิง 4.2.1</span></h2>
+          <div class="table-wrap"><table>
+            <thead><tr><th>ลิงก์</th><th>ผู้ให้บริการ</th><th>ความเร็ว</th><th>Utilization</th><th>สถานะ</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">WAN-1</td><td>ผู้ให้บริการ A</td><td>10 Gbps</td><td>42%</td><td><span class="badge b-ok">ปกติ</span></td></tr>
+              <tr><td class="mono">WAN-2</td><td>ผู้ให้บริการ B</td><td>5 Gbps</td><td>18%</td><td><span class="badge b-ok">ปกติ</span></td></tr>
+              <tr><td class="mono">WAN-3</td><td>สำรอง</td><td>1 Gbps</td><td>—</td><td><span class="badge b-low">ไม่ทราบ</span></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <h2>Core Switch <span class="hint">2.1.3</span></h2>
+          <div class="kv">
+            <dt>อุปกรณ์</dt><dd class="mono">sim-core-01 <span class="origin">ข้อมูลจำลอง</span></dd>
+            <dt>ที่อยู่</dt><dd class="mono">192.0.2.10</dd>
+            <dt>Uptime</dt><dd>142 วัน 06:12</dd>
+            <dt>CPU / RAM</dt><dd>23% / 41%</dd>
+            <dt>อุณหภูมิ</dt><dd>38°C <span class="muted">(เกณฑ์ ≤ 55°C)</span></dd>
+            <dt>สถานะ</dt><dd><span class="badge b-ok">ปกติ</span></dd>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h2>ปริมาณการใช้ลิงก์อินเทอร์เน็ต 24 ชั่วโมง <span class="hint">95th เดือนนี้ 42% · เป้าหมาย ≤ 70%</span></h2>
+        <svg class="chart" viewBox="0 0 900 170" preserveAspectRatio="none" role="img" aria-label="กราฟปริมาณการใช้ 24 ชั่วโมง (ข้อมูลจำลอง)">
+          <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f5e63" stop-opacity=".28"/><stop offset="1" stop-color="#0f5e63" stop-opacity="0"/></linearGradient></defs>
+          <g stroke="#e5e7eb" stroke-width="1"><line x1="0" y1="40" x2="900" y2="40"/><line x1="0" y1="80" x2="900" y2="80"/><line x1="0" y1="120" x2="900" y2="120"/></g>
+          <path d="M0,120 L60,112 L120,118 L180,96 L240,90 L300,74 L360,80 L420,64 L480,58 L540,66 L600,52 L660,60 L720,48 L780,54 L840,42 L900,50 L900,170 L0,170 Z" fill="url(#g1)"/>
+          <path d="M0,120 L60,112 L120,118 L180,96 L240,90 L300,74 L360,80 L420,64 L480,58 L540,66 L600,52 L660,60 L720,48 L780,54 L840,42 L900,50" fill="none" stroke="#0f5e63" stroke-width="2.5"/>
+        </svg>
+        <div class="legend"><span><i style="background:#0f5e63"></i>ขาเข้า (Gbps โดยประมาณ)</span><span><i style="background:#9ca3af"></i>ค่าฐานช่วงเดียวกัน</span></div>
+      </div>
+
+      <div class="grid g3" style="margin-bottom:14px">
+        <div class="card">
+          <h2>Access Point และผู้ใช้ <span class="hint">TBD-DEV-03</span></h2>
+          <div class="kv"><dt>AP ออนไลน์</dt><dd>38 / 40</dd><dt>ผู้ใช้เชื่อมต่อ</dt><dd>1,284</dd><dt>AP หลุด</dt><dd><span class="badge b-critical">2</span> sim-ap-aks-114, sim-ap-lib-07</dd></div>
+          <div class="footnote">ข้อมูลจาก Wireless Controller (จำลอง) — ถ้าไม่มี API จะแสดง "รอข้อมูลจาก Wireless Controller"</div>
+        </div>
+        <div class="card">
+          <h2>แจ้งเตือนวิกฤต/สูง <span class="hint">5 รายการ</span></h2>
+          <div class="table-wrap"><table>
+            <tbody>
+              <tr><td><span class="badge b-critical">วิกฤต</span></td><td>AP อาคาร ICT ขาดการเชื่อมต่อ</td><td class="muted small">11:02</td></tr>
+              <tr><td><span class="badge b-high">สูง</span></td><td>Utilization WAN-1 &gt; 80% ต่อเนื่อง 15 นาที</td><td class="muted small">10:41</td></tr>
+              <tr><td><span class="badge b-high">สูง</span></td><td>CRC Error เพิ่มขึ้นที่ sim-dist-aks-01 Gi1/0/24</td><td class="muted small">09:58</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <h2>ตัวชี้วัดเดือน พ.ย. 2569</h2>
+          <div class="kv">
+            <dt>Availability</dt><dd><b>99.82%</b> <span class="badge b-ok">ผ่าน ≥ 99.5%</span></dd>
+            <dt>MTTR อาคาร</dt><dd><b>2 ชม. 10 น.</b> <span class="badge b-ok">ผ่าน ≤ 4 ชม.</span></dd>
+            <dt>NMS ตรวจพบก่อน</dt><dd><b>62%</b> <span class="muted">(ไตรมาสก่อน 55%)</span></dd>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>เหตุขัดข้องที่เปิดอยู่</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>เลขที่</th><th>ระดับ</th><th>จุดเกิดเหตุ</th><th>สถานะ</th><th>เริ่ม</th><th></th></tr></thead>
+          <tbody>
+            <tr><td class="mono">INC-2569-0042</td><td><span class="badge b-high">สูง</span></td><td>อาคาร ICT · AP ห้อง 204</td><td><span class="badge b-run">กำลังตรวจหา</span></td><td>09:12</td><td><button class="btn" onclick="show('incident')">เปิด</button></td></tr>
+            <tr><td class="mono">INC-2569-0041</td><td><span class="badge b-medium">ปานกลาง</span></td><td>อาคารเรียน 3 · สวิตช์ชั้น 2</td><td><span class="badge b-run">กำลังแก้ไข</span></td><td>08:40</td><td><button class="btn" onclick="show('incident')">เปิด</button></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ================= INCIDENT ================= -->
+    <section id="view-incident" class="view">
+      <div class="page-header">
+        <div>
+          <h1>เหตุขัดข้อง INC-2569-0042 <span class="badge b-high">สูง</span> <span class="badge b-run">กำลังตรวจหา</span></h1>
+          <div class="ref">อ้างอิงคู่มือ: ภาพที่ 4.1, ตารางที่ 4.1, ภาคผนวก ก · เปิดเมื่อ 27 พ.ย. 2569 09:12 · ตรวจพบโดย NMS</div>
+        </div>
+        <div class="page-actions">
+          <button class="btn" onclick="toast('ต้นแบบ: พิมพ์แบบบันทึก ภาคผนวก ก')">พิมพ์แบบบันทึก</button>
+          <button class="btn primary" onclick="toast('ต้นแบบ: บันทึกผลการตรวจหา')">บันทึกความคืบหน้า</button>
+        </div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1.05fr 1.15fr .9fr">
+        <div class="card">
+          <h2>แบบบันทึกเหตุขัดข้อง (ภาคผนวก ก) <span class="hint">15 ช่อง</span></h2>
+          <dl class="kv">
+            <dt>ช่องทางรับแจ้ง</dt><dd>NMS (อัตโนมัติ)</dd>
+            <dt>ผู้แจ้ง/หน่วยงาน</dt><dd>ระบบ NMS · งานบริการเครือข่าย</dd>
+            <dt>จุดที่เกิดเหตุ</dt><dd>อาคาร ICT · sim-ap-aks-114 · พอร์ต uplink</dd>
+            <dt>อาการที่พบ</dt><dd>AP ไม่ตอบสนอง SNMP ต่อเนื่อง 3 รอบ · ผู้ใช้ 12 คนหลุด</dd>
+            <dt>ผลกระทบ</dt><dd>นักศึกษา/บุคลากรในห้อง 204–206 ประมาณ 40 คน</dd>
+            <dt>สาเหตุที่พบ</dt><dd class="muted">— ยังไม่ระบุ</dd>
+            <dt>วิธีการแก้ไข</dt><dd class="muted">— อยู่ระหว่างตรวจหา</dd>
+            <dt>ระยะหยุดให้บริการ</dt><dd>—</dd>
+          </dl>
+          <div class="warn" style="margin-top:10px">ปิดงานไม่ได้จนกว่าช่องบังคับจะครบ (สาเหตุ วิธีแก้ไข เวลาแก้เสร็จ ระยะหยุด) — ระบบจะแจ้งช่องที่ขาด</div>
+        </div>
+
+        <div class="card">
+          <h2>ขั้นตอนตามตารางที่ 4.1 <span class="hint">SLA ขั้น 3: 30 นาที</span></h2>
+          <div class="stepper">
+            <div class="step done"><div class="b">✓</div><div><div class="t">1. รับแจ้งเหตุ</div><div class="m">09:12 · ระบบ · 5 นาที</div></div></div>
+            <div class="step done"><div class="b">✓</div><div><div class="t">2. ประเมินผลกระทบ</div><div class="m">09:18 · ผู้ปฏิบัติงาน · ระดับสูง · 10 นาที</div></div></div>
+            <div class="step now"><div class="b">3</div><div><div class="t">3. ตรวจหาจุดขัดข้อง</div><div class="m">เริ่ม 09:20 · เป้าหมาย 09:50</div>
+              <div class="sla"><i style="width:55%"></i></div><div class="m">ใช้ไป 16 นาที · เหลือ 14 นาที</div></div></div>
+            <div class="step"><div class="b">4</div><div><div class="t">4. แก้ไขปัญหา</div><div class="m">ตามระดับความรุนแรง</div></div></div>
+            <div class="step"><div class="b">5</div><div><div class="t">5. ทดสอบและยืนยัน</div><div class="m">15 นาที</div></div></div>
+            <div class="step"><div class="b">6</div><div><div class="t">6. บันทึกและปิดงาน</div><div class="m">10 นาที · ต้องครบภาคผนวก ก</div></div></div>
+            <div class="step"><div class="b">7</div><div><div class="t">7. วิเคราะห์และป้องกัน</div><div class="m">ภายใน 7 วัน (RCA)</div></div></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn primary" onclick="toast('ต้นแบบ: บันทึกผลขั้น 3')">จบขั้น 3</button>
+            <button class="btn" onclick="toast('ต้นแบบ: แจ้งหัวหน้างาน (ระดับสูง)')">แจ้งหัวหน้างาน</button>
+            <button class="btn" onclick="toast('ต้นแบบ: ประสานผู้ให้บริการ')">ประสานผู้ให้บริการ</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="margin-bottom:14px">
+            <h2>ข้อมูลเชื่อมโยง</h2>
+            <dl class="kv">
+              <dt>Alert</dt><dd class="mono">AP_DOWN · 09:12</dd>
+              <dt>อุปกรณ์</dt><dd class="mono">sim-ap-aks-114 <span class="origin">จำลอง</span></dd>
+              <dt>IP</dt><dd class="mono">203.0.113.57</dd>
+              <dt>อุปกรณ์แม่</dt><dd class="mono">sim-dist-aks-01</dd>
+              <dt>ผลกระทบ (ลูก)</dt><dd>ไม่มีอุปกรณ์ลูก</dd>
+              <dt>ผู้รับผิดชอบ</dt><dd>สมชาย ใจดี</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <h2>ลำดับเหตุการณ์</h2>
+            <ul class="timeline">
+              <li><time>09:12</time><div>NMS ตรวจพบ AP ไม่ตอบ SNMP (3 รอบ) → เปิด Incident อัตโนมัติ</div></li>
+              <li><time>09:18</time><div>ประเมินระดับ "สูง" — กระทบ 1 อาคาร</div></li>
+              <li><time>09:20</time><div>เริ่มตรวจหา — ตรวจ uplink, ไฟเลี้ยง, VLAN</div></li>
+              <li><time>09:31</time><div>พบ CRC Error เพิ่มที่พอร์ต uplink (รอตรวจสอบสาย/SFP)</div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHANGE ================= -->
+    <section id="view-change" class="view">
+      <div class="page-header">
+        <div>
+          <h1>คำขอเปลี่ยนแปลง CHG-2569-0018 <span class="badge b-medium">ปานกลาง</span> <span class="badge b-run">รออนุมัติ</span></h1>
+          <div class="ref">อ้างอิงคู่มือ: ภาพที่ 4.3, ตารางที่ 4.3, ภาคผนวก ข · ผู้ขอ: สมหญิง ตั้งใจ · 27 พ.ย. 2569</div>
+        </div>
+        <div class="page-actions">
+          <button class="btn" onclick="toast('ต้นแบบ: พิมพ์แบบขออนุมัติ ภาคผนวก ข')">พิมพ์แบบ ข</button>
+          <button class="btn danger" onclick="toast('ต้นแบบ: บันทึกความเห็นไม่อนุมัติ')">ไม่อนุมัติ</button>
+          <button class="btn primary" onclick="toast('ต้นแบบ: อนุมัติ (ผู้อนุมัติ ≠ ผู้ขอ)')">อนุมัติ</button>
+        </div>
+      </div>
+
+      <div class="grid" style="grid-template-columns:1.05fr 1.15fr .9fr">
+        <div class="card">
+          <h2>แบบขออนุมัติเปลี่ยนแปลง (ภาคผนวก ข)</h2>
+          <dl class="kv">
+            <dt>ผู้ขอ/หน่วยงาน</dt><dd>สมหญิง ตั้งใจ · งานบริการเครือข่าย</dd>
+            <dt>อุปกรณ์</dt><dd class="mono">sim-core-01 (Core Switch)</dd>
+            <dt>รายละเอียด</dt><dd>เพิ่ม VLAN 120 สำหรับหอพักนักศึกษา และผูกพอร์ต Gi1/0/12–15</dd>
+            <dt>เหตุผล</dt><dd>แยกกลุ่มผู้ใช้ออกตามนโยบาย 3.1.1 ข้อ 3 (PDPA/VLAN)</dd>
+            <dt>ผลกระทบ</dt><dd>ผู้ใช้หอพัก ~180 คน; อุปกรณ์ลูก 6 ตัว</dd>
+            <dt>ระดับความเสี่ยง</dt><dd><span class="badge b-medium">ปานกลาง</span></dd>
+            <dt>ช่วงดำเนินการ</dt><dd>28 พ.ย. 2569 18:00–20:00</dd>
+            <dt>แจ้งผู้ใช้ล่วงหน้า</dt><dd>24 พ.ย. 2569 (≥ 3 วันทำการ)</dd>
+            <dt>แผนย้อนคืน</dt><dd>นำเข้าคอนฟิกสำรอง <span class="mono">sim-core-01_20261127-1800.cfg</span> และคืน VLAN</dd>
+          </dl>
+          <div class="okbox" style="margin-top:10px">ตรวจแล้ว: ไม่ชนช่วงสอบ/ลงทะเบียน · แจ้งผู้ใช้ครบ 3 วันทำการ</div>
+        </div>
+
+        <div class="card">
+          <h2>ขั้นตอนตามภาพที่ 4.3</h2>
+          <div class="stepper">
+            <div class="step done"><div class="b">✓</div><div><div class="t">1. รับคำขอ</div><div class="m">27 พ.ย. 09:00</div></div></div>
+            <div class="step done"><div class="b">✓</div><div><div class="t">2. วิเคราะห์ผลกระทบ</div><div class="m">27 พ.ย. 10:30 · แผนย้อนคืนครบ</div></div></div>
+            <div class="step now"><div class="b">3</div><div><div class="t">3. ขออนุมัติ</div><div class="m">รอหัวหน้างาน · เป้าหมาย ≤ 3 วัน</div></div></div>
+            <div class="step"><div class="b">4</div><div><div class="t">4. สำรองค่าคอนฟิก</div><div class="m">บังคับก่อนดำเนินการ (15 นาที)</div></div></div>
+            <div class="step"><div class="b">5</div><div><div class="t">5. ดำเนินการ</div><div class="m">ในช่วงเวลา 18:00–20:00</div></div></div>
+            <div class="step"><div class="b">6</div><div><div class="t">6. ทดสอบ</div><div class="m">30 นาที · ไม่ผ่านต้องย้อนคืน</div></div></div>
+            <div class="step"><div class="b">7</div><div><div class="t">7. ปรับปรุงเอกสาร</div><div class="m">ผัง/IP registry + สำรองใหม่</div></div></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn" onclick="toast('ต้นแบบ: ส่งขออนุมัติ')">ส่งขออนุมัติ</button>
+            <button class="btn" onclick="toast('ต้นแบบ: สั่งสำรองค่าคอนฟิก')">สำรองค่าคอนฟิก</button>
+            <button class="btn" disabled title="ยังไม่มีไฟล์สำรอง">เริ่มดำเนินการ</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="margin-bottom:14px">
+            <h2>การอนุมัติ (SoD)</h2>
+            <div class="warn">ผู้ขอ (สมหญิง) อนุมัติเองไม่ได้ — ระบบตรวจที่เซิร์ฟเวอร์และฐานข้อมูล</div>
+            <dl class="kv" style="margin-top:10px">
+              <dt>ผู้อนุมัติ</dt><dd>สมชาย ใจดี (Approver)</dd>
+              <dt>สถานะ</dt><dd><span class="badge b-run">รออนุมัติ</span></dd>
+              <dt>ความเห็น</dt><dd class="muted">—</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <h2>ไฟล์สำรองและ Diff</h2>
+            <div class="errbox">ยังไม่มีไฟล์สำรองของ sim-core-01 ในการเปลี่ยนแปลงนี้ — ปุ่ม "เริ่มดำเนินการ" ถูกปิด (CM-02)</div>
+            <div class="mono small" style="margin-top:10px;background:#0b1020;color:#d1d5db;border-radius:6px;padding:10px;overflow:auto">
+              <div>- vlan 120 name DORM</div>
+              <div>+ interface Gi1/0/12</div>
+              <div>+  switchport access vlan 120</div>
+            </div>
+            <div class="footnote">ตัวอย่าง Diff (ข้อมูลจำลอง) — ต้องมีไฟล์สำรองก่อนจึงจะแสดงของจริง</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHECKLIST ================= -->
+    <section id="view-checklist" class="view">
+      <div class="page-header">
+        <div>
+          <h1>ตรวจสอบประจำวัน (Daily Checklist)</h1>
+          <div class="ref">อ้างอิงคู่มือ: ภาคผนวก ง · 27 พฤศจิกายน 2569 · ผู้ตรวจ: สมชาย ใจดี</div>
+        </div>
+        <div class="page-actions">
+          <button class="btn" onclick="toast('ต้นแบบ: พิมพ์รายการตรวจ')">พิมพ์</button>
+          <button class="btn primary" id="signBtn" disabled onclick="signChecklist()">ยืนยันทุกข้อและลงนาม</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>ผลตรวจ 9 ข้อ <span class="hint">ระบบเติมผลล่วงหน้า — ผู้ตรวจยืนยันทุกข้อ</span></h2>
+        <div class="table-wrap"><table id="checklistTable">
+          <thead><tr><th style="width:40px">ข้อ</th><th>รายการ</th><th>ผลจากระบบ</th><th style="width:90px">ยืนยัน</th><th>หมายเหตุ</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>ลิงก์อินเทอร์เน็ตทุกเส้นปกติ ไม่มีการแจ้งเตือนค้าง</td><td><span class="badge b-ok">ปกติ</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 1"></td><td><input class="input" placeholder="—"></td></tr>
+            <tr><td>2</td><td>Core/Distribution Switch ปกติ (CPU/RAM/อุณหภูมิ/พัดลม/ไฟเลี้ยง)</td><td><span class="badge b-ok">ปกติ</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 2"></td><td><input class="input" placeholder="—"></td></tr>
+            <tr><td>3</td><td>ปริมาณการใช้ไม่เกินเกณฑ์ ไม่มี Error/Discard ผิดปกติ</td><td><span class="badge b-ok">ปกติ</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 3"></td><td><input class="input" placeholder="—"></td></tr>
+            <tr><td>4</td><td>Wireless Controller และ AP ทำงานครบ ไม่มีเครื่องหลุด</td><td><span class="badge b-high">ผิดปกติ</span> <span class="small muted">AP 38/40</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 4"></td><td><input class="input" value="AP 2 ตัวหลุด — เปิด INC-2569-0042 แล้ว"></td></tr>
+            <tr><td>5</td><td>ระบบพิสูจน์ตัวตนให้บริการได้ และข้อมูลจราจรวันก่อนครบ</td><td><span class="badge b-low">ไม่ทราบ</span> <span class="small muted">รอเชื่อมระบบ Auth</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 5"></td><td><input class="input" placeholder="รอตรวจสอบด้วยมือ"></td></tr>
+            <tr><td>6</td><td>VIP Keepalived อยู่ที่เครื่องหลัก และ Galera มีครบ 3 โหนด</td><td><span class="badge b-ok">ปกติ</span> <span class="small muted">VIP master · 3/3</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 6"></td><td><input class="input" placeholder="—"></td></tr>
+            <tr><td>7</td><td>ไม่มีการแจ้งเตือนระดับสูงค้างใน SIEM/Wazuh</td><td><span class="badge b-low">ไม่ทราบ</span> <span class="small muted">รอเชื่อม SIEM</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 7"></td><td><input class="input" placeholder="—"></td></tr>
+            <tr><td>8</td><td>งานสำรองค่าคอนฟิกอัตโนมัติของคืนที่ผ่านมาสำเร็จ</td><td><span class="badge b-ok">ปกติ</span> <span class="small muted">ครบ 24/24</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 8"></td><td><input class="input" placeholder="—"></td></tr>
+            <tr><td>9</td><td>ติดตามรายการแจ้งปัญหาที่ค้างในระบบบริการออนไลน์</td><td><span class="badge b-low">ไม่ทราบ</span> <span class="small muted">รอเชื่อม WordPress</span></td><td><input type="checkbox" class="confirm" aria-label="ยืนยันข้อ 9"></td><td><input class="input" placeholder="—"></td></tr>
+          </tbody>
+        </table></div>
+        <div class="footnote">ข้อ 5, 7, 9 ยังไม่มีแหล่งข้อมูล — ระบบแสดง "ไม่ทราบ" และให้ผู้ตรวจยืนยันแทน (ไม่ถือว่าปกติโดยอัตโนมัติ)</div>
+      </div>
+
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card">
+          <h2>สรุปรอบ</h2>
+          <div class="kv">
+            <dt>วันที่</dt><dd>27 พ.ย. 2569</dd>
+            <dt>ผู้ตรวจ</dt><dd>สมชาย ใจดี</dd>
+            <dt>ผลรวม</dt><dd>ปกติ 4 · ผิดปกติ 1 · ไม่ทราบ 3 · รอยืนยัน 9</dd>
+            <dt>ลงนาม</dt><dd id="signState">ยังไม่ลงนาม</dd>
+          </div>
+        </div>
+        <div class="card">
+          <h2>ข้อผิดปกติ → เหตุขัดข้อง</h2>
+          <div class="warn">ข้อ 4 ผิดปกติ (AP หลุด 2 ตัว) — ระบบเสนอเปิด Incident พร้อมข้อมูลเติมให้</div>
+          <button class="btn primary" style="margin-top:10px" onclick="toast('ต้นแบบ: เปิด Incident จากข้อ 4')">เปิด Incident จากข้อ 4</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" aria-live="polite"></div>
+
+<script>
+  const views = ["dashboard","incident","change","checklist"];
+  function show(id){
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.getElementById("view-"+id).classList.add("active");
+    document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.view === id));
+    window.scrollTo({top:0});
+  }
+  document.querySelectorAll("#nav button[data-view]").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
+
+  function toast(msg, kind){
+    const box = document.getElementById("toast");
+    const el = document.createElement("div");
+    el.className = "toast " + (kind || "ok");
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  const confirms = document.querySelectorAll(".confirm");
+  const signBtn = document.getElementById("signBtn");
+  function refresh(){
+    const n = [...confirms].filter(c => c.checked).length;
+    signBtn.disabled = n !== confirms.length;
+    signBtn.textContent = n === confirms.length ? "ยืนยันทุกข้อและลงนาม" : `ยืนยันแล้ว ${n}/${confirms.length} ข้อ`;
+  }
+  confirms.forEach(c => c.addEventListener("change", refresh));
+  refresh();
+
+  function signChecklist(){
+    document.getElementById("signState").innerHTML = '<span class="badge b-ok">ลงนามแล้ว</span> 27 พ.ย. 2569 11:12';
+    signBtn.disabled = true;
+    toast("ต้นแบบ: ลงนาม Checklist แล้ว (บันทึกในระบบจริงพร้อม Audit)");
+  }
+
+  // เปิด view ตาม ?view=... เพื่อใช้ตรวจ/ถ่ายภาพหน้าจอ
+  const q = new URLSearchParams(location.search).get("view");
+  if (q && views.includes(q)) show(q);
+
+  // แสดง toast ต้อนรับเมื่อเปิดหน้า
+  window.addEventListener("load", () => toast("ต้นแบบ UI — ข้อมูลจำลอง: sim-* / IP ตาม RFC 5737", "warn"));
+</script>
+</body>
+</html>

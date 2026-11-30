@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+.next
+**/.next
+.git
+.tmp
+var
+docs
+**/*.log
+deploy/.env.production

@@ -1,0 +1,1047 @@
+// MCRU-NMS — Prisma schema (Phase 4 slice: Auth/RBAC/Audit/Inventory/Alert/Incident)
+// อ้างอิง: docs/phase2/02-database-design.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Severity {
+  critical
+  high
+  medium
+  low
+}
+
+enum DeviceType {
+  router
+  firewall
+  core_switch
+  distribution_switch
+  access_switch
+  wireless_controller
+  access_point
+  server
+  appliance
+  load_balancer
+  internet_gateway
+  virtual_machine
+  storage
+  printer
+  other
+}
+
+enum DeviceLayer {
+  core
+  distribution
+  access
+  server
+  appliance
+}
+
+enum DeviceStatus {
+  discovered
+  manual
+  verified
+  retired
+}
+
+enum DataOrigin {
+  real
+  simulated
+  test
+}
+
+enum AlertState {
+  open
+  ack
+  suppressed
+  closed
+}
+
+enum RuleStatus {
+  draft
+  pending_approval
+  approved
+  rejected
+}
+
+enum IncidentKind {
+  fault
+  security
+}
+
+enum IncidentStatus {
+  new
+  assessed
+  investigating
+  vendor_escalated
+  resolving
+  verifying
+  closed
+  cancelled
+}
+
+enum IncidentChannel {
+  nms
+  siem
+  service_desk
+  phone
+  other
+}
+
+enum DiscoveryScopeStatus {
+  pending
+  approved
+  disabled
+}
+
+enum ChecklistResult {
+  normal
+  abnormal
+  unknown
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  username     String    @unique
+  email        String?
+  fullName     String
+  passwordHash String
+  isActive     Boolean   @default(true)
+  mfaEnabled   Boolean   @default(false)
+  mfaSecret    String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  roles        UserRole[]
+  sessions     Session[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  nameTh      String
+  isSystem    Boolean          @default(true)
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  pendingMfa Boolean  @default(false)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  seq        BigInt   @unique @default(autoincrement())
+  actorId    String?  @db.Uuid
+  actorName  String?
+  actorIp    String?
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  reason     String?
+  prevHash   String
+  hash       String
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Device {
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String       @unique
+  type           DeviceType
+  vendor         String?
+  model          String?
+  serial         String?
+  mgmtIp         String       @unique
+  locationText   String?
+  groupText      String?
+  layer          DeviceLayer
+  parentId       String?      @db.Uuid
+  status         DeviceStatus @default(discovered)
+  origin         DataOrigin   @default(real)
+  verifiedAt     DateTime?
+  warrantyEnd    DateTime?    @db.Date
+  supportEnd     DateTime?    @db.Date
+  firmwareVersion String?
+  snmpVersion   String?
+  snmpDefaultCommunity Boolean @default(false)
+  snmpCommunityEnc String?
+  snmpUser      String?
+  snmpAuthEnc   String?
+  snmpPrivEnc   String?
+  snmpSecurityLevel String?
+  snmpPort      Int?
+  mgmtExposed   Boolean @default(false)
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  parent     Device?     @relation("DeviceParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children   Device[]    @relation("DeviceParent")
+  interfaces Interface[]
+  alerts     Alert[]
+  topologyNodes TopologyNode[]
+  sourceLinks TopologyLink[] @relation("TopologyLinkSource")
+  targetLinks TopologyLink[] @relation("TopologyLinkTarget")
+  discoveryEvidence DiscoveryEvidence[]
+  incidents  Incident[]
+  configBackups ConfigBackup[]
+  maintenanceWindows MaintenanceWindow[]
+  changes    Change[]
+  ipAddresses IpAddress[]
+  securityEvents SecurityEvent[]
+  vulnerabilities Vulnerability[]
+  firewallReviews FirewallReview[]
+
+  @@index([type])
+  @@index([status])
+  @@index([origin])
+  @@map("devices")
+}
+
+model Interface {
+  id              String  @id @default(uuid()) @db.Uuid
+  deviceId        String  @db.Uuid
+  ifIndex         Int
+  ifName          String
+  ifAlias         String?
+  ifHighSpeedMbps Int?
+  ifSpeedBps      BigInt?
+  adminStatus     String?
+  operStatus      String?
+  device          Device  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  trafficDaily    TrafficDaily[]
+  sourceLinks     TopologyLink[] @relation("TopologyLinkSourceInterface")
+  targetLinks     TopologyLink[] @relation("TopologyLinkTargetInterface")
+
+  @@unique([deviceId, ifIndex])
+  @@map("interfaces")
+}
+
+model AlertRule {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String     @unique
+  metric       String
+  operator     String
+  threshold    Float
+  durationSec  Int        @default(0)
+  severity     Severity
+  status       RuleStatus @default(draft)
+  proposedById String?    @db.Uuid
+  approvedById String?    @db.Uuid
+  approvedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  alerts       Alert[]
+
+  @@map("alert_rules")
+}
+
+model Alert {
+  id               String     @id @default(uuid()) @db.Uuid
+  ruleId           String?    @db.Uuid
+  deviceId         String?    @db.Uuid
+  severity         Severity
+  state            AlertState @default(open)
+  fingerprint      String
+  value            Float?
+  message          String
+  startedAt        DateTime   @default(now())
+  ackedAt          DateTime?
+  ackedById        String?    @db.Uuid
+  closedAt         DateTime?
+  suppressedReason String?
+  rule             AlertRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  device           Device?    @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  incidents        IncidentAlert[]
+
+  @@index([state, severity, startedAt])
+  @@index([deviceId, startedAt])
+  @@index([fingerprint])
+  @@map("alerts")
+}
+
+model Incident {
+  id              String          @id @default(uuid()) @db.Uuid
+  no              String          @unique
+  kind            IncidentKind    @default(fault)
+  severity        Severity
+  status          IncidentStatus  @default(new)
+  channel         IncidentChannel @default(nms)
+  detectedByNms   Boolean         @default(false)
+  deviceId        String?         @db.Uuid
+  reporter        String?
+  department      String?
+  locationText    String?
+  symptom         String?
+  impactScope     String?
+  cause           String?
+  resolution      String?
+  vendorRef       String?
+  downtimeMinutes Int?
+  operatorId      String?         @db.Uuid
+  reviewerId      String?         @db.Uuid
+  startedAt       DateTime        @default(now())
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  device Device?         @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  steps  IncidentStep[]
+  alerts IncidentAlert[]
+  rca    RcaReport?
+
+  @@index([status, severity, startedAt])
+  @@map("incidents")
+}
+
+model RcaReport {
+  id           String    @id @default(uuid()) @db.Uuid
+  incidentId   String    @unique @db.Uuid
+  method       String    @default("5whys")
+  rootCause    String
+  actions      Json?
+  dueAt        DateTime
+  completedAt  DateTime  @default(now())
+  approvedById String?   @db.Uuid
+  approvedAt   DateTime?
+  incident     Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@map("rca_reports")
+}
+
+model IncidentStep {
+  id         String    @id @default(uuid()) @db.Uuid
+  incidentId String    @db.Uuid
+  stepNo     Int
+  startedAt  DateTime?
+  endedAt    DateTime?
+  actorId    String?   @db.Uuid
+  note       String?
+  incident   Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@unique([incidentId, stepNo])
+  @@map("incident_steps")
+}
+
+model IncidentAlert {
+  incidentId String   @db.Uuid
+  alertId    String   @db.Uuid
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  alert      Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@id([incidentId, alertId])
+  @@map("incident_alerts")
+}
+
+model DiscoveryScope {
+  id           String               @id @default(uuid()) @db.Uuid
+  cidr         String               @unique
+  purpose      String
+  status       DiscoveryScopeStatus @default(pending)
+  createdById  String?              @db.Uuid
+  approvedById String?              @db.Uuid
+  approvedAt   DateTime?
+  lastScanAt   DateTime?
+  createdAt    DateTime             @default(now())
+  candidates   DiscoveryCandidate[]
+
+  @@map("discovery_scopes")
+}
+
+model DiscoveryCandidate {
+  id               String         @id @default(uuid()) @db.Uuid
+  scopeId          String         @db.Uuid
+  ip               String
+  openPorts        Int[]
+  deviceGuess      String?
+  firstSeen        DateTime       @default(now())
+  lastSeen         DateTime       @default(now())
+  importedDeviceId String?        @db.Uuid
+  scope            DiscoveryScope @relation(fields: [scopeId], references: [id], onDelete: Cascade)
+
+  @@unique([scopeId, ip])
+  @@index([ip])
+  @@map("discovery_candidates")
+}
+
+model ChecklistRun {
+  id          String          @id @default(uuid()) @db.Uuid
+  runDate     DateTime        @db.Date
+  inspectorId String?         @db.Uuid
+  signedAt    DateTime?
+  status      String          @default("open")
+  createdAt   DateTime        @default(now())
+  items       ChecklistItem[]
+
+  @@unique([runDate])
+  @@map("checklist_runs")
+}
+
+model ChecklistItem {
+  id            String          @id @default(uuid()) @db.Uuid
+  runId         String          @db.Uuid
+  no            Int
+  label         String
+  result        ChecklistResult @default(unknown)
+  autoValue     Json?
+  note          String?
+  confirmedById String?         @db.Uuid
+  confirmedAt   DateTime?
+  run           ChecklistRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, no])
+  @@map("checklist_items")
+}
+
+model MaintenanceWindow {
+  id           String    @id @default(uuid()) @db.Uuid
+  title        String
+  startsAt     DateTime
+  endsAt       DateTime
+  scopeType    String    @default("global")
+  deviceId     String?   @db.Uuid
+  reason       String?
+  approvedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  device       Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([startsAt, endsAt])
+  @@map("maintenance_windows")
+}
+
+model ConfigBackup {
+  id          String   @id @default(uuid()) @db.Uuid
+  deviceId    String   @db.Uuid
+  capturedAt  DateTime @default(now())
+  source      String   @default("manual")
+  filename    String
+  sha256      String
+  content     String
+  gitCommit   String?
+  gitRemote   String?
+  gitPushed   Boolean?
+  createdById String?  @db.Uuid
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  changes     Change[]
+
+  @@index([deviceId, capturedAt])
+  @@map("config_backups")
+}
+
+model Change {
+  id              String    @id @default(uuid()) @db.Uuid
+  no              String    @unique
+  title           String
+  deviceId        String    @db.Uuid
+  requestorId     String?   @db.Uuid
+  description     String?
+  reason          String?
+  impact          String?
+  risk            String    @default("medium")
+  windowStart     DateTime?
+  windowEnd       DateTime?
+  rollbackPlan    String?
+  backupId        String?   @db.Uuid
+  status          String    @default("draft")
+  approvedById    String?   @db.Uuid
+  approvedAt      DateTime?
+  executedStart   DateTime?
+  executedEnd     DateTime?
+  testResult      String?
+  registryUpdated Boolean   @default(false)
+  note            String?
+  version         Int       @default(1)
+  requiredApprovals Int     @default(1)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  device          Device    @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  backup          ConfigBackup? @relation(fields: [backupId], references: [id], onDelete: SetNull)
+  approvals       ChangeApproval[]
+
+  @@index([status, createdAt])
+  @@map("changes")
+}
+
+model ChangeApproval {
+  id           String   @id @default(uuid()) @db.Uuid
+  changeId     String   @db.Uuid
+  level        Int
+  approverId   String?  @db.Uuid
+  approverName String
+  decision     String   @default("approved")
+  note         String?
+  createdAt    DateTime @default(now())
+  change       Change   @relation(fields: [changeId], references: [id], onDelete: Cascade)
+
+  @@unique([changeId, approverId])
+  @@index([changeId, level])
+  @@map("change_approvals")
+}
+
+model IpSubnet {
+  id        String   @id @default(uuid()) @db.Uuid
+  cidr      String   @unique
+  name      String
+  vlanId    Int?
+  gateway   String?
+  purpose   String?
+  createdAt DateTime @default(now())
+  addresses IpAddress[]
+
+  @@map("ip_subnets")
+}
+
+model IpAddress {
+  id        String   @id @default(uuid()) @db.Uuid
+  subnetId  String   @db.Uuid
+  ip        String
+  status    String   @default("free")
+  deviceId  String?  @db.Uuid
+  note      String?
+  createdAt DateTime @default(now())
+  subnet    IpSubnet @relation(fields: [subnetId], references: [id], onDelete: Cascade)
+  device    Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@unique([subnetId, ip])
+  @@index([ip])
+  @@map("ip_addresses")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model EmailOutbox {
+  id        String    @id @default(uuid()) @db.Uuid
+  toEmail   String
+  subject   String
+  body      String
+  status    String    @default("queued")
+  attempts  Int       @default(0)
+  error     String?
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([status, createdAt])
+  @@map("email_outbox")
+}
+
+model SchedulerLease {
+  name      String   @id
+  holder    String
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+
+  @@map("scheduler_leases")
+}
+
+model TrafficDaily {
+  id          String    @id @default(uuid()) @db.Uuid
+  interfaceId String    @db.Uuid
+  date        DateTime  @db.Date
+  inBytes     BigInt
+  outBytes    BigInt
+  source      String    @default("simulated")
+  createdAt   DateTime  @default(now())
+  interface   Interface @relation(fields: [interfaceId], references: [id], onDelete: Cascade)
+
+  @@unique([interfaceId, date])
+  @@index([date])
+  @@map("traffic_daily")
+}
+
+model SecurityEvent {
+  id           String    @id @default(uuid()) @db.Uuid
+  externalId   String?
+  source       String    @default("siem")
+  severity     String    @default("medium")
+  title        String
+  description  String?
+  deviceId     String?   @db.Uuid
+  status       String    @default("open")
+  stage        Int       @default(1)
+  flagsLegal   Boolean   @default(false)
+  flagsPdpa    Boolean   @default(false)
+  reportedAt   DateTime?
+  reportDueAt  DateTime?
+  lessonDueAt  DateTime?
+  stageUpdatedAt DateTime @default(now())
+  createdAt    DateTime  @default(now())
+  device       Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([status, severity])
+  @@map("security_events")
+}
+
+model MonthlyReport {
+  id            String    @id @default(uuid()) @db.Uuid
+  month         String    @unique
+  content       Json
+  status        String    @default("draft")
+  createdById   String?   @db.Uuid
+  submittedById String?   @db.Uuid
+  submittedAt   DateTime?
+  hash          String?
+  updatedAt     DateTime  @updatedAt
+
+  @@map("monthly_reports")
+}
+
+model LegalHold {
+  id           String    @id @default(uuid()) @db.Uuid
+  caseNo       String
+  title        String
+  agency       String?
+  letterRef    String?
+  scopeStart   DateTime
+  scopeEnd     DateTime
+  deviceId     String?   @db.Uuid
+  dataTypes    String[]
+  status       String    @default("active")
+  createdById  String?   @db.Uuid
+  approvedById String?   @db.Uuid
+  approvedAt   DateTime?
+  expiresAt    DateTime
+  releaseReason String?
+  createdAt    DateTime  @default(now())
+  disclosures  DisclosureRequest[]
+
+  @@index([caseNo, status])
+  @@map("legal_holds")
+}
+
+model DisclosureRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  caseNo        String
+  agency        String
+  requesterName String
+  letterRef     String
+  holdId        String?   @db.Uuid
+  scopeStart    DateTime
+  scopeEnd      DateTime
+  deviceId      String?   @db.Uuid
+  dataTypes     String[]
+  status        String    @default("pending")
+  createdById   String?   @db.Uuid
+  approvedById  String?   @db.Uuid
+  approvedAt    DateTime?
+  deliveredById String?   @db.Uuid
+  deliveredAt   DateTime?
+  recipientName String?
+  fileHash      String?
+  rowCount      Int?
+  note          String?
+  createdAt     DateTime  @default(now())
+  hold          LegalHold? @relation(fields: [holdId], references: [id], onDelete: SetNull)
+
+  @@index([caseNo, status])
+  @@map("disclosure_requests")
+}
+
+model Integration {
+  id         String    @id @default(uuid()) @db.Uuid
+  name       String
+  type       String
+  baseUrl    String
+  apiKey     String?
+  authMode   String    @default("bearer")
+  username   String?
+  password   String?
+  enabled    Boolean   @default(false)
+  lastSyncAt DateTime?
+  lastStatus String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([type, name])
+  @@map("integrations")
+}
+
+model PeriodReport {
+  id            String    @id @default(uuid()) @db.Uuid
+  kind          String
+  period        String
+  content       Json
+  status        String    @default("draft")
+  hash          String?
+  submittedById String?   @db.Uuid
+  submittedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([kind, period])
+  @@map("period_reports")
+}
+
+enum TopologyMode {
+  hierarchy
+  physical
+  logical
+  datacenter
+}
+
+enum TopologyMedia {
+  ethernet
+  fiber
+  wireless
+  wan
+  vlan
+  logical
+}
+
+enum TopologyLayer {
+  l1
+  l2
+  l3
+}
+
+enum TopologyLinkKind {
+  access
+  trunk
+  lacp
+  lag
+  logical
+  wan
+}
+
+enum TopologyOrigin {
+  manual
+  discovered
+  imported
+  demo
+}
+
+enum DiscoveryEvidenceSource {
+  icmp
+  snmp
+  lldp
+  cdp
+  arp
+  mac
+  routing
+}
+
+model DiscoveryEvidence {
+  id          String   @id @default(uuid()) @db.Uuid
+  source      DiscoveryEvidenceSource
+  deviceId    String?  @db.Uuid
+  ip          String?
+  payload     Json
+  confidence  Float?
+  collectedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  device      Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([source, collectedAt])
+  @@index([deviceId])
+  @@map("discovery_evidence")
+}
+
+enum LinkOperStatus {
+  up
+  down
+  degraded
+  unknown
+}
+
+model TopologyView {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  mode        TopologyMode
+  description String?
+  isDefault   Boolean  @default(false)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  nodes       TopologyNode[]
+  groups      TopologyGroup[]
+  snapshots   TopologySnapshot[]
+
+  @@map("topology_views")
+}
+
+model TopologySnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  viewId      String   @db.Uuid
+  reason      String   @default("manual")
+  nodeCount   Int      @default(0)
+  linkCount   Int      @default(0)
+  graphJson   Json
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  view        TopologyView @relation(fields: [viewId], references: [id], onDelete: Cascade)
+
+  @@index([viewId, createdAt])
+  @@map("topology_snapshots")
+}
+
+enum DiagramStatus {
+  draft
+  published
+  archived
+}
+
+enum DiagramLinkKind {
+  ethernet
+  fiber
+  wireless
+  logical
+  tunnel
+}
+
+enum DiagramLinkDirection {
+  one_way
+  two_way
+}
+
+model NetworkDiagram {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  status      DiagramStatus @default(draft)
+  version     Int      @default(1)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  nodes       DiagramNode[]
+  links       DiagramLink[]
+
+  @@index([status, updatedAt])
+  @@map("network_diagrams")
+}
+
+model DiagramNode {
+  id        String   @id @default(uuid()) @db.Uuid
+  diagramId String   @db.Uuid
+  label     String
+  kind      String   @default("other")
+  x         Float    @default(0)
+  y         Float    @default(0)
+  width     Float    @default(160)
+  height    Float    @default(64)
+  parentId  String?  @db.Uuid
+  metadata  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  diagram   NetworkDiagram @relation(fields: [diagramId], references: [id], onDelete: Cascade)
+  parent    DiagramNode? @relation("DiagramNodeParent", fields: [parentId], references: [id], onDelete: Cascade)
+  children  DiagramNode[] @relation("DiagramNodeParent")
+  outgoing  DiagramLink[] @relation("DiagramLinkSource")
+  incoming  DiagramLink[] @relation("DiagramLinkTarget")
+
+  @@index([diagramId])
+  @@index([parentId])
+  @@map("diagram_nodes")
+}
+
+model DiagramLink {
+  id           String   @id @default(uuid()) @db.Uuid
+  diagramId    String   @db.Uuid
+  sourceNodeId String   @db.Uuid
+  targetNodeId String   @db.Uuid
+  label        String?
+  kind         DiagramLinkKind @default(ethernet)
+  direction    DiagramLinkDirection @default(one_way)
+  style        Json?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  diagram      NetworkDiagram @relation(fields: [diagramId], references: [id], onDelete: Cascade)
+  sourceNode   DiagramNode @relation("DiagramLinkSource", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  targetNode   DiagramNode @relation("DiagramLinkTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
+
+  @@unique([diagramId, sourceNodeId, targetNodeId])
+  @@index([diagramId])
+  @@map("diagram_links")
+}
+
+model TopologyGroup {
+  id        String   @id @default(uuid()) @db.Uuid
+  viewId    String   @db.Uuid
+  name      String
+  kind      String   @default("site")
+  parentId  String?  @db.Uuid
+  collapsed Boolean  @default(false)
+  view      TopologyView @relation(fields: [viewId], references: [id], onDelete: Cascade)
+  nodes     TopologyNode[]
+
+  @@index([viewId])
+  @@map("topology_groups")
+}
+
+model TopologyNode {
+  id        String   @id @default(uuid()) @db.Uuid
+  viewId    String   @db.Uuid
+  deviceId  String?  @db.Uuid
+  kind      String   @default("device")
+  label     String?
+  groupId   String?  @db.Uuid
+  x         Float    @default(0)
+  y         Float    @default(0)
+  width     Float?
+  height    Float?
+  collapsed Boolean  @default(false)
+  metadata  Json?
+  view      TopologyView  @relation(fields: [viewId], references: [id], onDelete: Cascade)
+  device    Device?       @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  group     TopologyGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
+  @@unique([viewId, deviceId])
+  @@index([viewId])
+  @@map("topology_nodes")
+}
+
+model TopologyLink {
+  id                String   @id @default(uuid()) @db.Uuid
+  sourceDeviceId    String   @db.Uuid
+  sourceInterfaceId String?  @db.Uuid
+  targetDeviceId    String   @db.Uuid
+  targetInterfaceId String?  @db.Uuid
+  media             TopologyMedia
+  layer             TopologyLayer @default(l2)
+  kind              TopologyLinkKind @default(access)
+  status            LinkOperStatus @default(unknown)
+  origin            TopologyOrigin @default(manual)
+  confidence        Float?
+  verified          Boolean  @default(false)
+  verifiedById      String?  @db.Uuid
+  verifiedAt        DateTime?
+  metadata          Json?
+  firstSeen         DateTime @default(now())
+  lastSeen          DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  sourceDevice      Device @relation("TopologyLinkSource", fields: [sourceDeviceId], references: [id], onDelete: Cascade)
+  targetDevice      Device @relation("TopologyLinkTarget", fields: [targetDeviceId], references: [id], onDelete: Cascade)
+  sourceInterface   Interface? @relation("TopologyLinkSourceInterface", fields: [sourceInterfaceId], references: [id], onDelete: SetNull)
+  targetInterface   Interface? @relation("TopologyLinkTargetInterface", fields: [targetInterfaceId], references: [id], onDelete: SetNull)
+
+  @@index([sourceDeviceId])
+  @@index([targetDeviceId])
+  @@map("topology_links")
+}
+
+model Vulnerability {
+  id              String    @id @default(uuid()) @db.Uuid
+  deviceId        String?   @db.Uuid
+  cveId           String?
+  title           String
+  severity        String    @default("medium")
+  cvss            Float?
+  affectedVersion String?
+  fixedVersion    String?
+  status          String    @default("open")
+  source          String    @default("manual")
+  discoveredAt    DateTime  @default(now())
+  dueAt           DateTime?
+  resolvedAt      DateTime?
+  note            String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  device          Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([status, severity])
+  @@map("vulnerabilities")
+}
+
+model FirewallReview {
+  id          String    @id @default(uuid()) @db.Uuid
+  period      String
+  deviceId    String?   @db.Uuid
+  reviewer    String?
+  totalRules  Int       @default(0)
+  unusedRules Int       @default(0)
+  status      String    @default("draft")
+  findings    Json?
+  ruleStats   Json?
+  hitCountUpdatedAt DateTime?
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  device      Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([period, status])
+  @@map("firewall_reviews")
+}
+
+model AuthFailureBucket {
+  id          String   @id @default(uuid()) @db.Uuid
+  sourceIp    String
+  bucketStart DateTime
+  count       Int      @default(0)
+  lastAt      DateTime @default(now())
+
+  @@unique([sourceIp, bucketStart])
+  @@index([bucketStart])
+  @@map("auth_failure_buckets")
+}

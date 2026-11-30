@@ -1,0 +1,50 @@
+{
+  "name": "mcru-nms",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "overrides": {
+    "next": {
+      "postcss": "8.5.18"
+    },
+    "effect": "3.22.1",
+    "deepmerge-ts": "8.0.0"
+  },
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun test --timeout 30000 packages apps/api",
+    "dev:db": "docker compose -f deploy/docker-compose.dev.yml up -d",
+    "db:generate": "bun run --cwd packages/db generate",
+    "db:push": "bun run --cwd packages/db push",
+    "db:migrate": "bun run --cwd packages/db migrate:deploy",
+    "db:migrate:status": "bun run --cwd packages/db migrate:status",
+    "db:seed": "bun run --cwd packages/db seed",
+    "dev:api": "bun run --cwd apps/api dev",
+    "dev:web": "bun run --cwd apps/web dev",
+    "e2e": "bun run tools/e2e/smoke.mjs",
+    "e2e:responsive": "bun run tools/e2e/check-responsive.mjs",
+    "security:check": "bun run tools/security/check.mjs",
+    "load:test": "bun run tools/load/load.mjs",
+    "backup:drill": "bun run tools/backup/backup-restore.mjs",
+    "bootstrap:admin": "bun run tools/bootstrap-admin.ts",
+    "config:prune": "bun run tools/prune-configs.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/nodemailer": "^8.0.2",
+    "autocannon": "^9.0.0",
+    "bun-types": "1.4.5",
+    "playwright-core": "^1.65.1",
+    "prisma": "^6.0.0",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.4",
+    "@elysiajs/swagger": "^1.3.1",
+    "@prisma/client": "^6.0.0",
+    "jspdf": "^4.2.1",
+    "net-snmp": "^3.29.3",
+    "nodemailer": "^10.6.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz"
+  }
+}
