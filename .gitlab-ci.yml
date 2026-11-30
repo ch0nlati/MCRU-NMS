@@ -66,6 +66,7 @@ verify:
   image: docker:27
   services:
     - name: docker:27-dind
+      alias: docker
       command: ["--tls=false"]
   variables:
     DOCKER_HOST: tcp://docker:2375
