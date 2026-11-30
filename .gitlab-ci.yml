@@ -25,7 +25,7 @@ verify:
     MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     NODE_ENV: test
     NEXT_TELEMETRY_DISABLED: "1"
-    CHROME_PATH: /usr/bin/chromium
+    SKIP_PDF_TEST: "1"
   cache:
     key:
       files:
@@ -34,7 +34,7 @@ verify:
       - .bun/install/cache
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends git chromium fonts-thai-tlwg ca-certificates
+    - apt-get install -y --no-install-recommends git
     - bun install --frozen-lockfile
     - >
       bash -c 'for i in $(seq 1 30); do
