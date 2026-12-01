@@ -27,7 +27,7 @@ export default async function ReportsPage() {
 
   return (
     <div className="min-h-screen">
-      <div className="bg-violet-900 px-4 py-1.5 text-center text-[11px] text-white print:hidden">สภาพแวดล้อม: พัฒนา — ข้อมูลจำลอง · ไม่ใช่ระบบจริง</div>
+      <div className="bg-violet-900 px-4 py-1.5 text-center text-[11px] text-white print:hidden">รายงานจากฐานข้อมูล NMS — ตัวชี้วัดที่ยังไม่มีแหล่งข้อมูลจะแสดง “—”</div>
       <header className="border-b border-gray-200 bg-white px-4 py-3 print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2">
           <Link href="/" className="text-sm font-bold text-teal-800">MCRU-NMS</Link>
@@ -62,6 +62,11 @@ export default async function ReportsPage() {
           <div className="card mt-4 p-6 text-sm text-red-800">โหลดรายงานไม่ได้ (สถานะ {report.status})</div>
         ) : (
           <>
+            {Array.isArray(content?.notes) && content.notes.length > 0 ? (
+              <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                {content.notes.join(" · ")}
+              </div>
+            ) : null}
             <div className="card mt-4 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>

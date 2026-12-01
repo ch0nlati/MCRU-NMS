@@ -173,7 +173,7 @@ export async function buildMonthlyReport(
         summary: `เหตุขัดข้อง ${incidents.length} รายการ · เปลี่ยนแปลง ${changes.length} รายการ · เหตุการณ์ความปลอดภัย ${securityEvents.length} รายการ`,
       },
       kpis,
-      performance: { topLinks: linkPerf.slice(0, 5), note: provider === "simulated" ? "ค่าจำลอง (simulated)" : "Prometheus" },
+      performance: { topLinks: linkPerf.slice(0, 5), note: provider === "simulated" ? "ค่าจำลอง (simulated)" : provider === "prometheus" ? "Prometheus" : "ยังไม่มีแหล่งข้อมูล (METRICS_PROVIDER=none)" },
       incidents: {
         total: incidents.length,
         bySeverity,
