@@ -232,6 +232,8 @@ export function TopologyWorkspace({ views, initialGraph }: { views: TopologyView
     );
   }, [graph, visibleNodes, dark, selectedNode?.id, setNodes, setEdges]);
 
+  const fitKey = `${graph?.view.id ?? "none"}:${visibleNodes.length}`;
+
   const savePosition = useCallback(
     async (id: string, x: number, y: number) => {
       if (!viewId) return;
@@ -356,6 +358,7 @@ export function TopologyWorkspace({ views, initialGraph }: { views: TopologyView
         <div className={`h-[560px] overflow-hidden rounded-lg border ${dark ? "border-slate-700" : "border-gray-200"}`}>
           {graph ? (
             <ReactFlow
+              key={fitKey}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
