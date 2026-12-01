@@ -27,8 +27,22 @@ function getCookie(name: string): string {
   return match ? decodeURIComponent(match.slice(name.length + 1)) : "";
 }
 
-type FlowNodeData = { label: string; kind: string; width: number; height: number };
+type FlowNodeData = {
+  label: string;
+  kind: string;
+  width: number;
+  height: number;
+  deviceId?: string;
+  deviceIp?: string;
+};
 type FlowNode = Node<FlowNodeData, "diagram" | "group">;
+type EquipmentOption = {
+  id: string;
+  deviceName: string;
+  ipAddress: string;
+  deviceType: string;
+  deviceTypeName: string;
+};
 
 const KIND_COLOR: Record<string, string> = {
   router: "#0e7490",
@@ -54,6 +68,16 @@ const KIND_LABEL: Record<string, string> = {
   group: "Group",
   other: "Other",
 };
+
+function kindFromEquipment(type: string): string {
+  if (type.includes("switch")) return "switch";
+  if (type === "firewall") return "firewall";
+  if (type === "router") return "router";
+  if (type === "internet_gateway") return "internet";
+  if (type === "server" || type === "load_balancer") return "server";
+  if (type === "access_point" || type === "wireless_controller") return "cloud";
+  return "other";
+}
 
 type ResizeHandler = {
   canWrite: boolean;
@@ -83,6 +107,7 @@ function DiagramNodeCard({ id, data, selected }: NodeProps) {
       <Handle type="target" position={Position.Left} className="!h-2 !w-2 !bg-teal-600" />
       <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color }}>{KIND_LABEL[d.kind] ?? d.kind}</div>
       <div className="mono mt-0.5 max-w-full truncate text-xs font-semibold">{d.label}</div>
+      {d.deviceIp ? <div className="mono mt-0.5 truncate text-[10px] text-slate-500">{d.deviceIp}</div> : null}
       <Handle type="source" position={Position.Right} className="!h-2 !w-2 !bg-teal-600" />
     </div>
   );
@@ -112,14 +137,24 @@ const nodeTypes = { diagram: DiagramNodeCard, group: GroupNodeCard };
 function toFlowNodes(graph: DiagramGraph): FlowNode[] {
   return [...graph.nodes]
     .sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0))
-    .map((n) => ({
-      id: n.id,
-      type: n.kind === "group" ? "group" : "diagram",
-      position: { x: n.x, y: n.y },
-      data: { label: n.label, kind: n.kind, width: n.width, height: n.height },
-      ...(n.parentId ? { parentId: n.parentId, extent: "parent" as const } : {}),
-      style: { width: n.width, height: n.height },
-    }));
+    .map((n) => {
+      const metadata = (n.metadata ?? {}) as { deviceId?: string; deviceIp?: string };
+      return {
+        id: n.id,
+        type: n.kind === "group" ? "group" : "diagram",
+        position: { x: n.x, y: n.y },
+        data: {
+          label: n.label,
+          kind: n.kind,
+          width: n.width,
+          height: n.height,
+          ...(metadata.deviceId ? { deviceId: metadata.deviceId } : {}),
+          ...(metadata.deviceIp ? { deviceIp: metadata.deviceIp } : {}),
+        },
+        ...(n.parentId ? { parentId: n.parentId, extent: "parent" as const } : {}),
+        style: { width: n.width, height: n.height },
+      };
+    });
 }
 
 function toFlowEdges(graph: DiagramGraph): Edge[] {
@@ -279,11 +314,35 @@ function DiagramWorkspaceInner({
   const [future, setFuture] = useState<Array<{ nodes: FlowNode[]; edges: Edge[] }>>([]);
   const [exporting, setExporting] = useState(false);
   const [remoteNotice, setRemoteNotice] = useState<{ actor: string; version: number; action: string } | null>(null);
+  const [equipmentOptions, setEquipmentOptions] = useState<EquipmentOption[]>([]);
+  const [devicePick, setDevicePick] = useState("");
+  const [loadingDevices, setLoadingDevices] = useState(false);
   const flow = useReactFlow();
   const dragBaseRef = useRef<{ nodes: FlowNode[]; edges: Edge[] } | null>(null);
   const editBaseRef = useRef<{ nodes: FlowNode[]; edges: Edge[] } | null>(null);
 
   const markDirty = useCallback(() => setDirty(true), []);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    let cancelled = false;
+    setLoadingDevices(true);
+    fetch("/api/equipment?pageSize=100&sortBy=name&sortDir=asc")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`โหลดอุปกรณ์ไม่สำเร็จ (${res.status})`);
+        const body = (await res.json()) as { data: EquipmentOption[] };
+        if (!cancelled) setEquipmentOptions(body.data ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "โหลดรายการอุปกรณ์ไม่สำเร็จ");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDevices(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canWrite]);
 
   function currentSnapshot() {
     return cloneGraph(nodes, edges);
@@ -461,6 +520,43 @@ function DiagramWorkspaceInner({
     markDirty();
   }
 
+  function addFromDevice() {
+    if (!graph) return;
+    const device = equipmentOptions.find((d) => d.deviceName === devicePick.trim());
+    if (!device) {
+      setError("เลือกอุปกรณ์จากรายการก่อน");
+      return;
+    }
+    if (nodes.some((n) => (n.data as FlowNodeData).label === device.deviceName)) {
+      setError(`มี node ${device.deviceName} อยู่แล้ว`);
+      return;
+    }
+    finishEdit();
+    pushHistory();
+    const index = nodes.length + 1;
+    const id = crypto.randomUUID();
+    setNodes((prev) => [
+      ...prev,
+      {
+        id,
+        type: "diagram",
+        position: { x: 120 + ((index - 1) % 4) * 260, y: 100 + Math.floor((index - 1) / 4) * 120 },
+        data: {
+          label: device.deviceName,
+          kind: kindFromEquipment(device.deviceType),
+          width: 190,
+          height: 76,
+          deviceId: device.id,
+          deviceIp: device.ipAddress,
+        },
+        style: { width: 190, height: 76 },
+      },
+    ]);
+    setDevicePick("");
+    setError(null);
+    markDirty();
+  }
+
   const onConnect = useCallback(
     (connection: { source: string | null; target: string | null }) => {
       if (!connection.source || !connection.target) return;
@@ -507,16 +603,20 @@ function DiagramWorkspaceInner({
     try {
       const payload = await api(`/api/v1/diagrams/${graph.id}/graph`, "PUT", {
         version: graph.version,
-        nodes: nodes.map((n) => ({
-          id: n.id,
-          label: (n.data as FlowNodeData).label,
-          kind: (n.data as FlowNodeData).kind,
-          width: (n.data as FlowNodeData).width,
-          height: (n.data as FlowNodeData).height,
-          parentId: n.parentId,
-          x: Math.round(n.position.x),
-          y: Math.round(n.position.y),
-        })),
+        nodes: nodes.map((n) => {
+          const d = n.data as FlowNodeData;
+          return {
+            id: n.id,
+            label: d.label,
+            kind: d.kind,
+            width: d.width,
+            height: d.height,
+            parentId: n.parentId,
+            x: Math.round(n.position.x),
+            y: Math.round(n.position.y),
+            ...(d.deviceId ? { metadata: { deviceId: d.deviceId, deviceIp: d.deviceIp } } : {}),
+          };
+        }),
         links: edges.map((e) => ({
           id: e.id,
           sourceNodeId: e.source,
@@ -875,6 +975,20 @@ function DiagramWorkspaceInner({
                 </div>
               </div>
               <div className="ml-auto flex flex-wrap items-center gap-1">
+                <input
+                  list="diagram-equipment-options"
+                  value={devicePick}
+                  onChange={(e) => setDevicePick(e.target.value)}
+                  placeholder={loadingDevices ? "กำลังโหลดอุปกรณ์…" : "เลือกอุปกรณ์…"}
+                  className="w-44 rounded border border-teal-300 px-2 py-1 text-[11px]"
+                  aria-label="เลือกอุปกรณ์สำหรับเพิ่มเป็น node"
+                />
+                <datalist id="diagram-equipment-options">
+                  {equipmentOptions.map((d) => (
+                    <option key={d.id} value={d.deviceName}>{`${d.ipAddress} · ${d.deviceTypeName}`}</option>
+                  ))}
+                </datalist>
+                <button disabled={!canWrite || !devicePick.trim() || loadingDevices} onClick={addFromDevice} className="rounded border border-teal-700 bg-teal-50 px-2 py-1 text-[11px] font-semibold text-teal-800 disabled:opacity-40">+ จากอุปกรณ์</button>
                 <select value={newKind} onChange={(e) => setNewKind(e.target.value)} className="rounded border border-gray-300 px-1.5 py-1 text-[11px]">
                   {Object.entries(KIND_LABEL).filter(([value]) => value !== "group").map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>

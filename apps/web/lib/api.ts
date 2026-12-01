@@ -230,6 +230,7 @@ export type DiagramNode = {
   width: number;
   height: number;
   parentId: string | null;
+  metadata?: unknown;
 };
 
 export type DiagramLink = {
