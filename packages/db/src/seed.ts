@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { PERMISSIONS, ROLE_DEFS } from "@mcru/shared";
 import { prisma } from "./index.ts";
+import { seedEquipmentLookups } from "./seedEquipment.ts";
 
 const SEED_PASSWORD = process.env.SEED_PASSWORD ?? "ChangeMe!2569";
 
@@ -747,6 +748,7 @@ main()
     await seedPhase5b();
     await seedPhase5d();
     await seedTopology();
+    await seedEquipmentLookups();
     console.log("seed changes/backups/ipam/phase5 complete");
   })
   .catch((e) => {

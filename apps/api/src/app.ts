@@ -30,6 +30,7 @@ import {
 } from "@mcru/shared";
 import { config } from "./config.ts";
 import { systemRoutes } from "./routes/system.ts";
+import { equipmentRoutes } from "./routes/equipment.ts";
 import { diagramRoutes } from "./routes/diagrams.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { userRoutes } from "./routes/users.ts";
@@ -360,6 +361,7 @@ export function createApp() {
 
     /* ---------- system health / events ---------- */
     .use(systemRoutes())
+    .use(equipmentRoutes())
 
     /* ---------- auth ---------- */
     .use(authRoutes(loginAttempts))

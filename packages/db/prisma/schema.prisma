@@ -120,6 +120,8 @@ model User {
   updatedAt    DateTime  @updatedAt
   roles        UserRole[]
   sessions     Session[]
+  createdEquipment Equipment[] @relation("EquipmentCreatedBy")
+  updatedEquipment Equipment[] @relation("EquipmentUpdatedBy")
 
   @@map("users")
 }
@@ -1044,4 +1046,83 @@ model AuthFailureBucket {
   @@unique([sourceIp, bucketStart])
   @@index([bucketStart])
   @@map("auth_failure_buckets")
+}
+
+// ---------------------------------------------------------------------------
+// Network Equipment Inventory (module แยกจาก devices เดิม)
+// ---------------------------------------------------------------------------
+
+model EquipmentType {
+  id        BigInt      @id @default(autoincrement())
+  code      String      @unique @db.VarChar(50)
+  nameTh    String      @map("name_th") @db.VarChar(100)
+  sortOrder Int         @default(0) @map("sort_order")
+  equipment Equipment[]
+
+  @@map("equipment_types")
+}
+
+model EquipmentStatus {
+  id        BigInt      @id @default(autoincrement())
+  code      String      @unique @db.VarChar(30)
+  nameTh    String      @map("name_th") @db.VarChar(100)
+  equipment Equipment[]
+
+  @@map("equipment_statuses")
+}
+
+model DataSource {
+  id        BigInt      @id @default(autoincrement())
+  code      String      @unique @db.VarChar(50)
+  nameTh    String      @map("name_th") @db.VarChar(100)
+  equipment Equipment[]
+
+  @@map("data_sources")
+}
+
+model Location {
+  id        BigInt      @id @default(autoincrement())
+  name      String      @unique @db.VarChar(255)
+  building  String?     @db.VarChar(150)
+  floor     String?     @db.VarChar(50)
+  equipment Equipment[]
+
+  @@map("locations")
+}
+
+model Equipment {
+  id              BigInt          @id @default(autoincrement())
+  deviceName      String          @unique @map("device_name") @db.VarChar(150)
+  deviceTypeId    BigInt          @map("device_type_id")
+  ipAddress       String          @unique @map("ip_address") @db.VarChar(45)
+  statusId        BigInt          @map("status_id")
+  sourceId        BigInt          @map("source_id")
+  locationId      BigInt?         @map("location_id")
+  description     String?         @db.Text
+  model           String?         @db.VarChar(100)
+  serialNumber    String?         @map("serial_number") @db.VarChar(100)
+  firmwareVersion String?         @map("firmware_version") @db.VarChar(100)
+  vlanId          Int?            @map("vlan_id")
+  portInfo        String?         @map("port_info") @db.Text
+  createdById     String?         @map("created_by") @db.Uuid
+  updatedById     String?         @map("updated_by") @db.Uuid
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  deletedAt       DateTime?       @map("deleted_at")
+
+  deviceType EquipmentType   @relation(fields: [deviceTypeId], references: [id])
+  status     EquipmentStatus @relation(fields: [statusId], references: [id])
+  source     DataSource      @relation(fields: [sourceId], references: [id])
+  location   Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  createdBy  User?           @relation("EquipmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy  User?           @relation("EquipmentUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([deviceTypeId])
+  @@index([statusId])
+  @@index([sourceId])
+  @@index([locationId])
+  @@index([deletedAt])
+  @@index([updatedAt])
+  @@map("equipment")
 }
