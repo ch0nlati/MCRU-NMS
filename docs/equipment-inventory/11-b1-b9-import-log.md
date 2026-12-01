@@ -47,10 +47,11 @@ status      = pending
 source      = imported
 ```
 
-## สถานะรวมคาดหวัง
+## สถานะรวมตรวจสอบแล้ว
 
 ```text
-equipment ทั้งหมด: 55 + 24 = 79
+equipment ทั้งหมด: 79
+deleted: 0
 B1–B9 rows: 24
 ```
 

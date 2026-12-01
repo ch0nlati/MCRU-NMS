@@ -1,6 +1,15 @@
 # Production Backup
 
-## Backup ล่าสุด (หลังเพิ่ม B14 ครบ 55)
+## Backup ล่าสุด (หลังเพิ่ม B1–B9 ครบ 79)
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-110535-79.dump
+Size:   176,882 bytes
+SHA256: c0ff2148655ea2b523705077f3b52d0c749306471d61ad53ead8ea5168e51c07
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนหน้า (55 rows)
 
 ```text
 Path:   /opt/mcru-nms/backups/nms-20261201-110237-55.dump
