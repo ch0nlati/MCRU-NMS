@@ -1,6 +1,15 @@
 # Production Backup
 
-## Backup ล่าสุด (98 verified)
+## Backup ล่าสุด (หลังสร้าง Loopback diagram)
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-114519-loopback.dump
+Size:   183,676 bytes
+SHA256: dfa26ee3faf28972c14c6ee01a294aa8d845fa5f0d31540917bde6b3d76c4963
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนหน้า (98 verified)
 
 ```text
 Path:   /opt/mcru-nms/backups/nms-20261201-113142-98verified.dump
