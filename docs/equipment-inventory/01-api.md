@@ -127,6 +127,20 @@ Lookup IDs เป็น string (BigInt-safe)
 
 ### POST `/api/equipment/import`
 
+### POST `/api/equipment/bulk-verify`
+
+ยืนยันอุปกรณ์หลายรายการพร้อมกัน
+
+```json
+{ "ids": ["89", "90", "91"] }
+```
+
+- Permission: `inventory.write`
+- สูงสุด 200 รายการ
+- เปลี่ยนสถานะเป็น `verified`
+- เพิ่ม version และเขียน audit `equipment.bulk_verify`
+- Response: `{ "data": { "verified": 3 } }`
+
 ```json
 {
   "filename": "equipment.csv",

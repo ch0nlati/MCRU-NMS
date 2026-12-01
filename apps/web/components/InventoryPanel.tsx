@@ -97,6 +97,7 @@ export function InventoryPanel({
   const [detail, setDetail] = useState<Equipment | null>(null);
   const [form, setForm] = useState({ ...emptyForm });
   const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const query = useMemo(() => {
     const p = new URLSearchParams({ page: String(page), pageSize: "20", sortBy, sortDir });
@@ -120,6 +121,7 @@ export function InventoryPanel({
       const body = (await res.json()) as ListResponse;
       setRows(body.data);
       setMeta(body.meta);
+      setSelected(new Set());
     } catch {
       setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
     } finally {
@@ -217,8 +219,27 @@ export function InventoryPanel({
     router.refresh();
   }
 
-  async function importFile(file: File | undefined) {
-    if (!file) return;
+  async function bulkVerify() {
+    if (selected.size === 0) return;
+    if (!confirm(`ยืนยันอุปกรณ์ ${selected.size} รายการหรือไม่?`)) return;
+    const result = await call("/api/equipment/bulk-verify", "POST", { ids: [...selected] });
+    if (!result) return;
+    const d = result.data as { verified: number };
+    setNotice(`ยืนยันแล้ว ${d.verified} รายการ`);
+    await refreshStats();
+    await load();
+    router.refresh();
+  }
+
+  function toggleAll() {
+    if (selected.size === rows.length) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(rows.map((r) => r.id)));
+    }
+  }
+
+  async function importFile(file: File | undefined) {    if (!file) return;
     setLoading(true);
     setError(null);
     try {
@@ -288,6 +309,16 @@ export function InventoryPanel({
           </select>
           <input aria-label="ตำแหน่ง" className="w-44 rounded-md border border-gray-300 px-2 py-1.5 text-xs" value={location} onChange={(e) => { setLocation(e.target.value); setPage(1); }} placeholder="ตำแหน่ง" />
           {canWrite ? <button type="button" className="rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white" onClick={openCreate}>+ เพิ่มอุปกรณ์</button> : null}
+          {canWrite ? (
+            <button
+              type="button"
+              className="rounded-md border border-emerald-700 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-40"
+              disabled={selected.size === 0 || loading}
+              onClick={() => void bulkVerify()}
+            >
+              ยืนยันที่เลือก ({selected.size})
+            </button>
+          ) : null}
           <a className="rounded-md border border-gray-300 px-2 py-1.5 text-xs" href={`/api/equipment/export?format=csv&${query.toString()}`}>CSV</a>
           <a className="rounded-md border border-gray-300 px-2 py-1.5 text-xs" href={`/api/equipment/export?format=xlsx&${query.toString()}`}>Excel</a>
           <a className="rounded-md border border-gray-300 px-2 py-1.5 text-xs" href={`/api/equipment/export?format=pdf&${query.toString()}`}>PDF</a>
@@ -310,6 +341,14 @@ export function InventoryPanel({
         <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50 text-left text-[11px] text-gray-500">
+              <th className="px-3 py-2">
+                <input
+                  type="checkbox"
+                  aria-label="เลือกทั้งหมดในหน้านี้"
+                  checked={rows.length > 0 && selected.size === rows.length}
+                  onChange={toggleAll}
+                />
+              </th>
               <th className="px-3 py-2">#</th>
               {[["name", "ชื่ออุปกรณ์"], ["type", "ประเภท"], ["ip", "IP Address"], ["status", "สถานะ"], ["source", "แหล่งข้อมูล"], ["location", "ตำแหน่ง"], ["updatedAt", "ปรับปรุงล่าสุด"]].map(([key, label]) => (
                 <th key={key} className="px-3 py-2">
@@ -324,6 +363,21 @@ export function InventoryPanel({
           <tbody>
             {rows.map((row, idx) => (
               <tr key={row.id} className="border-b border-gray-100 last:border-0">
+                <td className="px-3 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label={`เลือก ${row.deviceName}`}
+                    checked={selected.has(row.id)}
+                    onChange={() => {
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(row.id)) next.delete(row.id);
+                        else next.add(row.id);
+                        return next;
+                      });
+                    }}
+                  />
+                </td>
                 <td className="px-3 py-2 text-xs text-gray-400">{(meta.page - 1) * meta.pageSize + idx + 1}</td>
                 <td className="px-3 py-2 font-medium">
                   <span className="mono">{row.deviceName}</span>
@@ -345,7 +399,7 @@ export function InventoryPanel({
               </tr>
             ))}
             {!loading && rows.length === 0 ? (
-              <tr><td colSpan={9} className="px-3 py-10 text-center text-sm text-gray-500">ไม่พบข้อมูลอุปกรณ์</td></tr>
+              <tr><td colSpan={10} className="px-3 py-10 text-center text-sm text-gray-500">ไม่พบข้อมูลอุปกรณ์</td></tr>
             ) : null}
           </tbody>
         </table>

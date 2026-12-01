@@ -486,6 +486,39 @@ export function equipmentRoutes() {
       return { data: { id: id.toString(), deleted: true } };
     })
     .post(
+      "/api/equipment/bulk-verify",
+      async ({ request, body }) => {
+        const user = await requireUser(request);
+        requirePermission(user, "inventory.write");
+        const ids = [...new Set(body.ids)].map(parseId);
+        if (ids.length === 0) badRequest("ต้องเลือกอุปกรณ์อย่างน้อย 1 รายการ");
+        if (ids.length > 200) badRequest("ยืนยันได้ไม่เกิน 200 รายการต่อครั้ง");
+        const verified = await prisma.equipmentStatus.findUnique({ where: { code: "verified" } });
+        if (!verified) conflict("ยังไม่มีสถานะ verified ในฐานข้อมูล");
+        const current = await prisma.equipment.findMany({
+          where: { id: { in: ids }, deletedAt: null },
+          select: { id: true, deviceName: true, status: { select: { code: true } } },
+        });
+        if (current.length === 0) notFound("อุปกรณ์");
+        const updated = await prisma.equipment.updateMany({
+          where: { id: { in: current.map((r) => r.id) }, deletedAt: null },
+          data: { statusId: verified.id, updatedById: user.id, version: { increment: 1 } },
+        });
+        await writeAudit({
+          actorId: user.id,
+          actorName: user.username,
+          actorIp: clientIp(request),
+          action: "equipment.bulk_verify",
+          entityType: "equipment",
+          entityId: null,
+          before: current.map((r) => ({ id: r.id.toString(), deviceName: r.deviceName, status: r.status.code })),
+          after: { verified: updated.count, ids: current.map((r) => r.id.toString()) },
+        });
+        return { data: { verified: updated.count } };
+      },
+      { body: t.Object({ ids: t.Array(t.String()) }) },
+    )
+    .post(
       "/api/equipment/import",
       async ({ request, body }) => {
         const user = await requireUser(request);

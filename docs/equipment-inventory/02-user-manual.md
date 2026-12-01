@@ -62,7 +62,16 @@
 
 เฉพาะ Administrator (`super_admin`) เท่านั้นที่ลบได้
 
-## 8. Import
+## 8. ยืนยันแบบรวม
+
+1. ติ๊กเลือกอุปกรณ์ที่ต้องการ (หรือเลือกทั้งหมดในหน้านี้)
+2. กด **ยืนยันที่เลือก (n)**
+3. ยืนยันในกล่องข้อความ
+4. ระบบเปลี่ยนสถานะเป็น **ยืนยันแล้ว** และบันทึก audit
+
+ทำได้เฉพาะ Editor/Administrator และไม่เกิน 200 รายการต่อครั้ง
+
+## 9. Import
 
 1. กด **นำเข้า**
 2. เลือก `.csv` หรือ `.xlsx`
@@ -74,15 +83,15 @@ CSV header:
 device_name,device_type,ip_address,status,source,location,description,model,serial_number,firmware_version,vlan_id
 ```
 
-## 9. Export
+## 10. Export
 
 เลือก **CSV / Excel / PDF** ระบบจะส่งออกตามตัวกรองปัจจุบัน
 
-## 10. ป้าย Demo
+## 11. ป้าย Demo
 
 ข้อมูลที่ `source=simulated` จะมีป้าย **Demo** สีม่วง เพื่อแยกจากข้อมูลจริง
 
-## 11. สิทธิ์
+## 12. สิทธิ์
 
 | Role | ทำได้ |
 |---|---|
@@ -90,7 +99,7 @@ device_name,device_type,ip_address,status,source,location,description,model,seri
 | Editor | เพิ่ม/แก้ไข/import |
 | Administrator | ทุกอย่าง + ลบ |
 
-## 12. ข้อควรระวัง
+## 13. ข้อควรระวัง
 
 - อย่าใช้ข้อมูล Demo ในรายงานจริงโดยไม่แจ้ง
 - เปลี่ยนรหัสผ่านเริ่มต้นก่อนใช้งาน

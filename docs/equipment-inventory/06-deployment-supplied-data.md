@@ -50,10 +50,10 @@ All migrations have been successfully applied.
 
 ```text
 harbor.mcru.ac.th/mcrunetwork/mcru-nms-api:phase7
-digest sha256:601c3923b896f22e60fd3e9864921836ab18425c5e28dac30e91ea4e4530018d
+digest sha256:1ea789274d7ab7e35cae3e3096bca978bb439079ba330bdeab519805ee23837b
 
 harbor.mcru.ac.th/mcrunetwork/mcru-nms-web:phase7
-digest sha256:a2c556424ff5f2e392a01b5003391edad83dcb47c1fe03debcefa2c50cdcf733
+digest sha256:e29841ae30b4adfe6b35db79006c7552cd0917ba2706bbaf435293b1e6ef793c
 ```
 
 ## Verification

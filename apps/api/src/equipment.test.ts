@@ -139,6 +139,34 @@ describe("Network Equipment Inventory API", () => {
     expect(data.errors.length).toBe(1);
   });
 
+  test("bulk verify selected devices", async () => {
+    const ids: string[] = [];
+    for (const [suffix, ip] of [["bulk-a", "192.0.2.243"], ["bulk-b", "192.0.2.244"]] as const) {
+      const res = await app.handle(
+        new Request(`${BASE}/api/equipment`, {
+          method: "POST",
+          headers: headers(admin),
+          body: JSON.stringify({ deviceName: `${PREFIX}${suffix}`, deviceType: "access_switch", ipAddress: ip, status: "pending", source: "imported" }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      ids.push(((await res.json()) as { data: { id: string } }).data.id);
+    }
+    const forbidden = await app.handle(
+      new Request(`${BASE}/api/equipment/bulk-verify`, { method: "POST", headers: headers(viewer), body: JSON.stringify({ ids }) }),
+    );
+    expect(forbidden.status).toBe(403);
+    const res = await app.handle(
+      new Request(`${BASE}/api/equipment/bulk-verify`, { method: "POST", headers: headers(admin), body: JSON.stringify({ ids }) }),
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: { verified: number } }).data.verified).toBe(2);
+    for (const id of ids) {
+      const detail = await app.handle(new Request(`${BASE}/api/equipment/${id}`, { headers: headers(admin, false) }));
+      expect(((await detail.json()) as { data: { status: string } }).data.status).toBe("verified");
+    }
+  });
+
   test("statistics, CSV export, IPv6, soft delete, and viewer delete is forbidden", async () => {
     const ipv6 = await app.handle(
       new Request(`${BASE}/api/equipment`, {
