@@ -504,7 +504,7 @@ export function equipmentRoutes() {
           };
           const deviceName = pick(["device_name", "devicename", "name"]);
           const deviceType = pick(["device_type", "devicetype", "type"]);
-          const ipAddress = pick(["ip_address", "ipaddress", "ip", "ip_address "]);
+          const ipAddress = pick(["ip_address", "ipaddress", "ip"]);
           if (!deviceName) {
             errors.push({ row: i + 1, message: "ไม่มี device_name" });
             continue;
