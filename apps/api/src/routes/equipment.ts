@@ -15,7 +15,13 @@ function isIpAddress(value: string): boolean {
   return isIP(value) === 4 || isIP(value) === 6;
 }
 
+function parseId(value: string): bigint {
+  if (!/^\d+$/.test(value)) badRequest("id ต้องเป็นตัวเลข");
+  return BigInt(value);
+}
+
 function parseCsv(text: string): string[][] {
+  text = text.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -166,20 +172,28 @@ function importRowsFromBody(body: { csv?: string; filename?: string; contentBase
 export function equipmentRoutes() {
   return new Elysia({ name: "equipment-routes" })
     .get("/api/equipment/types", async ({ request }) => {
-      await requireUser(request);
-      return { data: await prisma.equipmentType.findMany({ orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }) };
+      const user = await requireUser(request);
+      requirePermission(user, "inventory.read");
+      const rows = await prisma.equipmentType.findMany({ orderBy: [{ sortOrder: "asc" }, { code: "asc" }] });
+      return { data: rows.map((r) => ({ id: r.id.toString(), code: r.code, nameTh: r.nameTh, sortOrder: r.sortOrder })) };
     })
     .get("/api/equipment/statuses", async ({ request }) => {
-      await requireUser(request);
-      return { data: await prisma.equipmentStatus.findMany({ orderBy: { id: "asc" } }) };
+      const user = await requireUser(request);
+      requirePermission(user, "inventory.read");
+      const rows = await prisma.equipmentStatus.findMany({ orderBy: { id: "asc" } });
+      return { data: rows.map((r) => ({ id: r.id.toString(), code: r.code, nameTh: r.nameTh })) };
     })
     .get("/api/equipment/sources", async ({ request }) => {
-      await requireUser(request);
-      return { data: await prisma.dataSource.findMany({ orderBy: { id: "asc" } }) };
+      const user = await requireUser(request);
+      requirePermission(user, "inventory.read");
+      const rows = await prisma.dataSource.findMany({ orderBy: { id: "asc" } });
+      return { data: rows.map((r) => ({ id: r.id.toString(), code: r.code, nameTh: r.nameTh })) };
     })
     .get("/api/equipment/locations", async ({ request }) => {
-      await requireUser(request);
-      return { data: await prisma.location.findMany({ orderBy: { name: "asc" } }) };
+      const user = await requireUser(request);
+      requirePermission(user, "inventory.read");
+      const rows = await prisma.location.findMany({ orderBy: { name: "asc" } });
+      return { data: rows.map((r) => ({ id: r.id.toString(), name: r.name, building: r.building, floor: r.floor })) };
     })
     .get("/api/equipment/statistics", async ({ request }) => {
       const user = await requireUser(request);
@@ -313,7 +327,7 @@ export function equipmentRoutes() {
     .get("/api/equipment/:id", async ({ request, params }) => {
       const user = await requireUser(request);
       requirePermission(user, "inventory.read");
-      const id = BigInt(params.id);
+      const id = parseId(params.id);
       const row = await prisma.equipment.findFirst({ where: { id, deletedAt: null }, include });
       if (!row) notFound("ไม่พบอุปกรณ์");
       return { data: toItem(row) };
@@ -386,7 +400,7 @@ export function equipmentRoutes() {
       async ({ request, params, body }) => {
         const user = await requireUser(request);
         requirePermission(user, "inventory.write");
-        const id = BigInt(params.id);
+        const id = parseId(params.id);
         const current = await prisma.equipment.findFirst({ where: { id, deletedAt: null }, include });
       if (!current) notFound("ไม่พบอุปกรณ์");
         if (current.version !== body.version) conflict("ข้อมูลถูกแก้ไขโดยผู้ใช้อื่น กรุณาโหลดใหม่");
@@ -455,7 +469,7 @@ export function equipmentRoutes() {
       const user = await requireUser(request);
       requirePermission(user, "inventory.write");
       if (!user.roles.includes("super_admin")) forbidden("เฉพาะ Administrator เท่านั้นที่ลบได้");
-      const id = BigInt(params.id);
+      const id = parseId(params.id);
       const current = await prisma.equipment.findFirst({ where: { id, deletedAt: null }, include });
       if (!current) notFound("ไม่พบอุปกรณ์");
       const row = await prisma.equipment.update({ where: { id }, data: { deletedAt: new Date(), updatedById: user.id, version: { increment: 1 } }, include });
