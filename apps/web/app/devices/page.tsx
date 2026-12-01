@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { apiFetch, type DeviceList, type Me } from "@/lib/api";
 import { Origin } from "@/components/badges";
 import { LogoutButton } from "@/components/LogoutButton";
+import { DeviceEditButton } from "@/components/DeviceEditButton";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function DevicesPage() {
   const me = await apiFetch<Me>("/api/v1/auth/me");
   if (me.status === 401) redirect("/login");
   const list = await apiFetch<DeviceList>("/api/v1/devices?pageSize=100");
+  const canWrite = Boolean(me.data?.user.permissions?.includes("inventory.write"));
 
   return (
     <div className="min-h-screen">
@@ -64,6 +66,7 @@ export default async function DevicesPage() {
                     <th className="px-3 py-2">สถานะ</th>
                     <th className="px-3 py-2">แหล่งข้อมูล</th>
                     <th className="px-3 py-2">ตำแหน่ง</th>
+                    <th className="px-3 py-2">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -78,6 +81,7 @@ export default async function DevicesPage() {
                       <td className="px-3 py-2">{STATUS_TH[d.status] ?? d.status}</td>
                       <td className="px-3 py-2 text-xs text-gray-600">{d.origin === "real" ? "จริง" : d.origin === "simulated" ? "จำลอง" : "ทดสอบ"}</td>
                       <td className="px-3 py-2 text-xs text-gray-600">{d.locationText ?? "—"}</td>
+                      <td className="px-3 py-2">{canWrite ? <DeviceEditButton device={d} /> : <span className="text-xs text-gray-400">—</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -102,6 +106,11 @@ export default async function DevicesPage() {
                     <dt className="text-gray-500">ตำแหน่ง</dt>
                     <dd className="break-words">{d.locationText ?? "—"}</dd>
                   </dl>
+                  {canWrite ? (
+                    <div className="mt-2 flex justify-end">
+                      <DeviceEditButton device={d} />
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -109,7 +118,7 @@ export default async function DevicesPage() {
         )}
 
         <p className="mt-3 text-[11px] text-gray-500">
-          หมายเหตุ: ยังไม่มีหน้าจอเพิ่ม/แก้ไขอุปกรณ์ในรุ่นนี้ — จะเพิ่มใน P4b พร้อม Discovery (Allow-list)
+          แก้ไขได้เฉพาะชื่อ ตำแหน่ง และเฟิร์มแวร์ — IP/ประเภทแก้ผ่านทะเบียนหรือ Discovery
         </p>
       </main>
     </div>
