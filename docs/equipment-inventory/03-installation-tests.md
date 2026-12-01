@@ -91,4 +91,4 @@ total: 46 · created: 46 · updated: 0
 - [x] RBAC viewer/editor/admin
 - [x] Export PDF/XLSX
 - [x] Audit verification (API tests)
-- [ ] Backup before migration (ควรทำในรอบถัดไป)
+- [x] Backup before migration (ดู `07-backup.md`)

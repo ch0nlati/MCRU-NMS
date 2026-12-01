@@ -40,6 +40,9 @@ export default async function DevicesPage() {
           <Link href="/" className="text-sm font-bold text-teal-800">MCRU-NMS</Link>
           <span className="text-xs text-gray-400">/</span>
           <span className="text-sm">ทะเบียนอุปกรณ์</span>
+          <Link href="/inventory" className="rounded-md border border-teal-700 px-2 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-50">
+            Equipment Inventory
+          </Link>
           <div className="ml-auto hidden text-xs text-gray-600 sm:block">{me.data?.user.fullName}</div>
           <LogoutButton />
         </div>

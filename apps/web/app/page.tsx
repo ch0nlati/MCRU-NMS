@@ -112,6 +112,9 @@ export default async function DashboardPage() {
             <Link className="rounded-md border border-gray-300 bg-white px-3 py-1.5 hover:bg-gray-50" href="/devices">
               ทะเบียนอุปกรณ์
             </Link>
+            <Link className="rounded-md border border-teal-700 bg-teal-50 px-3 py-1.5 font-semibold text-teal-800 hover:bg-teal-100" href="/inventory">
+              Equipment Inventory
+            </Link>
             <Link className="rounded-md border border-gray-300 bg-white px-3 py-1.5 hover:bg-gray-50" href="/topology">
               ผังเครือข่าย
             </Link>

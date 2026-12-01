@@ -53,7 +53,7 @@ harbor.mcru.ac.th/mcrunetwork/mcru-nms-api:phase7
 digest sha256:601c3923b896f22e60fd3e9864921836ab18425c5e28dac30e91ea4e4530018d
 
 harbor.mcru.ac.th/mcrunetwork/mcru-nms-web:phase7
-digest sha256:eb2780c7d2dd50b9db705863d3eedc22c942d225f0be4718a9f87b67bf1e8ead
+digest sha256:a2c556424ff5f2e392a01b5003391edad83dcb47c1fe03debcefa2c50cdcf733
 ```
 
 ## Verification
