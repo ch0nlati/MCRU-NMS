@@ -1,6 +1,24 @@
 # Production Backup
 
-## Backup ล่าสุด (หลังสร้าง Loopback diagram)
+## Backup ล่าสุด (หลังลบ test data)
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-120941-clean71.dump
+Size:   169,172 bytes
+SHA256: 88304a19b20622c1061ef550c4868756236f33ceede44b1c365be10fb6f881d3
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนลบ test data
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-120927-pre-test-cleanup.dump
+Size:   190,787 bytes
+SHA256: 2ff7458421b4ec3edb09294424e8acf5a6be12f97c36a82c2e92e47267097a78
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนหน้า (หลังสร้าง Loopback diagram)
 
 ```text
 Path:   /opt/mcru-nms/backups/nms-20261201-114519-loopback.dump
