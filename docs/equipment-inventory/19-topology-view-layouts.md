@@ -25,23 +25,25 @@
 
 ## ตรวจสอบ
 
-Layout hash หลังแก้:
+Layout hash หลังแก้ (ทั้ง 4 view ต่างกัน):
 
 ```text
-กายภาพ    596869361fa4a5d8a72f9368914a8511
-ตรรกะ     f59810097b367a139eeefe06decfb47c
-ศูนย์ข้อมูล 80b3808dd38ed92bda1aec8c8bb81bad
-ลำดับชั้น   d2a78b591d5750a2bb2480235b9dad4a
+กายภาพ     85dc4581ee90d278fa697bd0f8c5e042  max_y=1480
+ตรรกะ      f59810097b367a139eeefe06decfb47c  max_y=1080
+ศูนย์ข้อมูล  d7f0b81d2d0455d6cf93f51079c8b2d9  max_y=1780
+ลำดับชั้น    44d2610f86fb1051bc9d4f85b709645b  max_y=1210
 ```
 
 UI transform ตัวอย่าง:
 
 ```text
-กายภาพ:    translate(1550px, 4080px)
+กายภาพ:    translate(1550px, 4080px)  (ก่อน compact)
 ตรรกะ:     translate(290px, 80px)
 ศูนย์ข้อมูล: translate(80px, 170px)
 ลำดับชั้น:  translate(60px, 60px)
 ```
+
+หลัง compact + fitView ทุก view แสดงทั้งผังใน viewport
 
 ## Backup
 
@@ -52,11 +54,18 @@ UI transform ตัวอย่าง:
 SHA256: 97bec188a08aa0ad791a60704b4c4cdb76ccbbcef73bd027ed53c1304858bd58
 ```
 
-หลังแก้:
+หลังแก้รอบแรก:
 
 ```text
 /opt/mcru-nms/backups/nms-20261201-151948-topology-layouts.dump
 SHA256: 49718cd69cdbe5036d337e0ee0de46ccfa9dcd946d4981a5997aaa68d0e0c0e9
+```
+
+หลัง compact/final:
+
+```text
+/opt/mcru-nms/backups/nms-20261201-152701-topology-final.dump
+SHA256: c781a87a86c1234ac3d879f1da0ea80c092513ff6309b1870bdddbcf506d654e
 ```
 
 ## ข้อจำกัด

@@ -1,6 +1,15 @@
 # Production Backup
 
-## Backup ล่าสุด (หลังจัด layout topology)
+## Backup ล่าสุด (หลัง topology final)
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-152701-topology-final.dump
+Size:   199,328 bytes
+SHA256: c781a87a86c1234ac3d879f1da0ea80c092513ff6309b1870bdddbcf506d654e
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนหน้า (หลังจัด layout topology)
 
 ```text
 Path:   /opt/mcru-nms/backups/nms-20261201-151948-topology-layouts.dump
