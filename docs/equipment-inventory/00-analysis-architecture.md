@@ -175,19 +175,19 @@ Validation:
 | Viewer | management |
 | Auditor | security_admin (read) |
 
-## 8. ข้อมูล 19 รายการ
+## 8. ข้อมูลตัวอย่าง
 
-ยังไม่ได้รับตาราง/CSV จริงในข้อความนี้ จึงยังไม่ seed เพื่อไม่ให้ผิดเงื่อนไข "รักษาชื่อ ประเภท IP สถานะ แหล่งข้อมูล ตำแหน่งให้ตรงต้นฉบับ"
+ผู้ใช้ส่งทะเบียนจริง **46 รายการ** (IP `10.98.11.10`–`10.98.11.55`) แทนชุด 19 รายการเดิม
 
-ต้องได้รับ:
+ข้อมูลที่ให้มา:
 
 - ชื่ออุปกรณ์
-- ประเภท (code หรือชื่อไทย)
-- IP
-- สถานะ
-- แหล่งข้อมูล
 - ตำแหน่ง
-- description (ถ้ามี)
+- IP
+
+ฟิลด์ที่ไม่ระบุใช้ `access_switch` / `pending` / `imported` และเก็บชื่อ/IP/ตำแหน่งตามต้นฉบับ
+
+ไฟล์: `docs/equipment-inventory/05-supplied-46.csv`
 
 ## 9. Test Plan
 
@@ -204,6 +204,7 @@ Validation:
 
 - Phase 1: วิเคราะห์คู่มือ/ช่องว่าง ✅
 - Phase 2: Architecture/ERD ✅ (เอกสารนี้)
-- Phase 3: Schema/API — พร้อมเริ่ม
-- Phase 4: UI — พร้อมเริ่ม
-- Phase 7: 19 rows — รอข้อมูล
+- Phase 3: Schema/API ✅
+- Phase 4: UI ✅
+- Phase 7: 46 rows seeded/verified ✅
+- Production migration/deploy ✅

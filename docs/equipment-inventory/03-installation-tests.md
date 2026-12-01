@@ -31,9 +31,17 @@ docker compose ... run --rm api bun run db:seed
 - data_sources 4 รายการ
 - locations เริ่มต้น 2 รายการ
 
-## 3. Seed 19 รายการ
+## 3. Seed ข้อมูลที่ผู้ใช้ส่ง
 
-รอไฟล์ CSV 19 รายการจากผู้ใช้ — ห้ามสร้างข้อมูลเทียมเพิ่ม
+ผู้ใช้ส่ง **46 รายการ** (ไม่ใช่ 19) — นำเข้าครบแล้ว
+
+```text
+total: 46 · created: 46 · updated: 0
+```
+
+ไฟล์: `05-supplied-46.csv`
+
+สถานะ `pending`, source `imported`, type `access_switch` ตามที่ระบุในเอกสาร deployment
 
 ## 4. Environment
 
@@ -65,7 +73,7 @@ docker compose ... run --rm api bun run db:seed
 | EQ-20 | Audit create/update/delete | มี record |
 | EQ-21 | Lookup IDs | string ไม่เป็น BigInt |
 | EQ-22 | Demo badge | source=simulated |
-| EQ-23 | 19 rows exact | รอข้อมูล |
+| EQ-23 | 46 rows exact | 46/46 ผ่าน |
 
 ## 6. Test Results
 
@@ -76,11 +84,11 @@ docker compose ... run --rm api bun run db:seed
 
 ## 7. Production Checklist
 
-- [ ] Migration applied
-- [ ] Lookup seeded
-- [ ] 19-row CSV imported
-- [ ] `/inventory` smoke test
-- [ ] RBAC viewer/editor/admin
-- [ ] Export PDF/XLSX
-- [ ] Audit verification
-- [ ] Backup before migration
+- [x] Migration applied
+- [x] Lookup seeded
+- [x] 46-row CSV imported
+- [x] `/inventory` smoke test
+- [x] RBAC viewer/editor/admin
+- [x] Export PDF/XLSX
+- [x] Audit verification (API tests)
+- [ ] Backup before migration (ควรทำในรอบถัดไป)
