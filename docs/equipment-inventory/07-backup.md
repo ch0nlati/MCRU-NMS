@@ -1,6 +1,15 @@
 # Production Backup
 
-## Backup ล่าสุด (หลัง bulk verify 18)
+## Backup ล่าสุด (98 verified)
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-113142-98verified.dump
+Size:   181,429 bytes
+SHA256: 93bfda8cf48295b940ff2f5e3b8a19924be961404e455a76746ffe89cc2527ea
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนหน้า (หลัง bulk verify 18)
 
 ```text
 Path:   /opt/mcru-nms/backups/nms-20261201-111749-18verified.dump
