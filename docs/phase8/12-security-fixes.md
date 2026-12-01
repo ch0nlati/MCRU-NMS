@@ -80,7 +80,7 @@ push แล้ว:
 
 ```text
 harbor.mcru.ac.th/mcrunetwork/mcru-nms-api:phase7
-  digest sha256:05e51a44cd037ba24b02b9069a5ef6312465800963601ee274cf8fd4ca86a76c
+  digest sha256:9f65d3359f2a6be476884ddf97807a33379dada93d6938bd5b992ddcd5d68711
 
 harbor.mcru.ac.th/mcrunetwork/mcru-nms-web:phase7
   digest sha256:baa13164df8794c1fc39e86909f7b1b16eeacecb858a42e81ef1a0cff86db106
