@@ -24,5 +24,6 @@ export const config = {
   gitRetryDelayMs: Number(process.env.CONFIG_GIT_RETRY_DELAY_MS ?? 400),
   schedulerEnabled: process.env.SCHEDULER_ENABLED !== "false",
   schedulerLeaseMs: Number(process.env.SCHEDULER_LEASE_MS ?? 60_000),
+  allowProdDiscovery: process.env.ALLOW_PROD_DISCOVERY === "true",
 };
 

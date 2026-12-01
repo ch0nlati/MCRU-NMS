@@ -37,6 +37,7 @@ Server มี Nginx Proxy Manager จอง `80/443` อยู่ จึงไ�
 ```dotenv
 PUBLIC_URL=https://10.190.0.228:8443
 COOKIE_SECURE=true
+ALLOW_PROD_DISCOVERY=true
 CADDYFILE=Caddyfile.internal
 CADDY_HTTP_PORT=8081
 CADDY_HTTPS_PORT=8443

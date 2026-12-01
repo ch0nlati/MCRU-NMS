@@ -1189,6 +1189,9 @@ export function createApp() {
       async ({ request, params, body }) => {
         const user = await requireUser(request);
         requirePermission(user, "inventory.write");
+        if (config.env === "production" && !config.allowProdDiscovery) {
+          forbidden("Production ต้องตั้ง ALLOW_PROD_DISCOVERY=true ก่อนสแกน Discovery");
+        }
         const scope = await prisma.discoveryScope.findUnique({ where: { id: params.id } });
         if (!scope) notFound("ช่วง IP");
         if (scope.status !== "approved") forbidden("ต้องได้รับอนุมัติช่วง IP ก่อนสแกน");
