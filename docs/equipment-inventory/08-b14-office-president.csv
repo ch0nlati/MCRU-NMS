@@ -1,0 +1,9 @@
+device_name,device_type,ip_address,status,source,location,description,model,serial_number,firmware_version,vlan_id,port_info
+CB_B14FL1T_ASW01,access_switch,10.98.21.11,pending,imported,Office of the President,,,,,,
+CB_B14FL2P_ASW01,access_switch,10.98.21.13,pending,imported,Office of the President,,,,,,
+CB_B14FL2T_ASW01,access_switch,10.98.21.14,pending,imported,Office of the President,,,,,,
+CB_B14FL3T_ASW01,access_switch,10.98.21.15,pending,imported,Office of the President,,,,,,
+CB_B14FL4P_ASW01,access_switch,10.98.21.16,pending,imported,Office of the President,,,,,,
+CB_B14FL5P_ASW01,access_switch,10.98.21.17,pending,imported,Office of the President,,,,,,
+CB_B14FL04_ASW01,access_switch,10.98.21.18,pending,imported,Office of the President,,,,,,
+CB_B14FL04_ASW02,access_switch,10.98.21.19,pending,imported,Office of the President,,,,,,
