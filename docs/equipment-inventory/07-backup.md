@@ -1,10 +1,18 @@
 # Production Backup
 
-## Backup ล่าสุด (หลังเพิ่ม B14)
+## Backup ล่าสุด (หลังเพิ่ม B14 ครบ 55)
+
+```text
+Path:   /opt/mcru-nms/backups/nms-20261201-110237-55.dump
+Size:   176,376 bytes
+SHA256: b62e1d4b42e6a90a7679ecea5300f8271f654a93c231efec927d7e46eb8cb2b5
+Mode:   600 (chonlati)
+```
+
+## Backup ก่อนหน้า (54 rows)
 
 ```text
 Path:   /opt/mcru-nms/backups/nms-20261201-110149-54.dump
-Format: PostgreSQL custom (-Fc)
 Size:   176,347 bytes
 SHA256: 7b77ea6be1e09139b00f1e7c05c4d739bfcf7aec5da80737e1ee7e8ed23d5164
 Mode:   600 (chonlati)
