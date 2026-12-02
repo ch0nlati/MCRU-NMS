@@ -165,18 +165,18 @@ export default async function DashboardPage() {
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {[
-                { label: "อุปกรณ์ทั้งหมด", value: liveData?.devices.total ?? data.devices.total, sub: `ยืนยันแล้ว ${data.devices.verified}` },
-                { label: "ออนไลน์", value: liveData?.devices.online ?? "—", sub: liveData ? liveData.provider : "รอ Collector" },
-                { label: "ออฟไลน์", value: liveData?.devices.offline ?? "—", sub: "จาก Collector" },
-                { label: "แจ้งเตือน (Warning)", value: liveData?.devices.warning ?? "—", sub: "จาก Collector" },
-                { label: "เหตุขัดข้องเปิดอยู่", value: data.incidents.open, sub: "ทะเบียน Incident" },
-                { label: "แจ้งเตือนค้าง", value: data.alerts.open, sub: `วิกฤต ${data.alerts.critical} · สูง ${data.alerts.high}` },
+                { label: "อุปกรณ์ทั้งหมด", value: liveData?.devices.total ?? data.devices.total, sub: `ยืนยันแล้ว ${data.devices.verified}`, href: "/devices" },
+                { label: "ออนไลน์", value: liveData?.devices.online ?? "—", sub: liveData ? liveData.provider : "รอ Collector", href: "/devices/status?state=online" },
+                { label: "ออฟไลน์", value: liveData?.devices.offline ?? "—", sub: "จาก Collector", href: "/devices/status?state=offline" },
+                { label: "แจ้งเตือน (Warning)", value: liveData?.devices.warning ?? "—", sub: "จาก Collector", href: "/devices/status?state=warning" },
+                { label: "เหตุขัดข้องเปิดอยู่", value: data.incidents.open, sub: "ทะเบียน Incident", href: "/incidents" },
+                { label: "แจ้งเตือนค้าง", value: data.alerts.open, sub: `วิกฤต ${data.alerts.critical} · สูง ${data.alerts.high}`, href: "/rules" },
               ].map((s) => (
-                <div key={s.label} className="card p-3">
+                <Link key={s.label} href={s.href} className="card block p-3 transition hover:border-teal-400 hover:bg-teal-50/40">
                   <div className="text-[11px] text-gray-500">{s.label}</div>
                   <div className="mt-1 text-2xl font-bold">{s.value}</div>
                   <div className="truncate text-[10px] text-gray-500" title={s.sub}>{s.sub}</div>
-                </div>
+                </Link>
               ))}
             </div>
 

@@ -1833,6 +1833,54 @@ export function createApp() {
     )
 
     /* ---------- collector / performance ---------- */
+    .get("/api/v1/dashboard/devices", async ({ request, query }) => {
+      const user = await requireUser(request);
+      requirePermission(user, "dashboard.read");
+      const state = query.state ?? "all";
+      if (!["all", "online", "offline", "warning"].includes(state)) badRequest("state ต้องเป็น all, online, offline หรือ warning");
+      const devices = await prisma.device.findMany({
+        select: { id: true, name: true, mgmtIp: true, type: true, layer: true, status: true, origin: true, locationText: true },
+        orderBy: { name: "asc" },
+      });
+      const health = await getDeviceHealth(devices);
+      const status = await getProviderStatus();
+      const rows = devices
+        .map((d) => {
+          const h = health?.get(d.id);
+          return { ...d, online: h?.online ?? null, warning: h?.warning ?? null };
+        })
+        .filter((d) => (state === "all" ? true : state === "online" ? d.online === true : state === "offline" ? d.online === false : d.warning === true));
+      const online = health ? [...health.values()].filter((h) => h.online).length : null;
+      const warning = health ? [...health.values()].filter((h) => h.warning).length : null;
+      return {
+        data: rows,
+        meta: { state, total: rows.length, counts: { total: devices.length, online, offline: health ? health.size - (online ?? 0) : null, warning }, provider: status.provider, healthy: status.healthy, note: status.note },
+      };
+    })
+    .get("/api/v1/dashboard/devices/export", async ({ request, query, set }) => {
+      const user = await requireUser(request);
+      requirePermission(user, "dashboard.read");
+      const state = query.state ?? "all";
+      if (!["all", "online", "offline", "warning"].includes(state)) badRequest("state ต้องเป็น all, online, offline หรือ warning");
+      const devices = await prisma.device.findMany({
+        select: { id: true, name: true, mgmtIp: true, type: true, layer: true, status: true, origin: true, locationText: true },
+        orderBy: { name: "asc" },
+      });
+      const health = await getDeviceHealth(devices);
+      const rows = devices
+        .map((d) => {
+          const h = health?.get(d.id);
+          return { ...d, online: h?.online ?? null, warning: h?.warning ?? null };
+        })
+        .filter((d) => (state === "all" ? true : state === "online" ? d.online === true : state === "offline" ? d.online === false : d.warning === true));
+      const header = ["name", "mgmt_ip", "type", "layer", "status", "origin", "location", "online", "warning"];
+      const csv = [header, ...rows.map((r) => [r.name, r.mgmtIp, r.type, r.layer, r.status, r.origin, r.locationText ?? "", r.online === null ? "" : String(r.online), r.warning === null ? "" : String(r.warning)])]
+        .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+        .join("\n");
+      set.headers["content-type"] = "text/csv; charset=utf-8";
+      set.headers["content-disposition"] = `attachment; filename="devices-${state}.csv"`;
+      return "\uFEFF" + csv;
+    })
     .get("/api/v1/dashboard/live", async ({ request }) => {
       const user = await requireUser(request);
       requirePermission(user, "dashboard.read");
