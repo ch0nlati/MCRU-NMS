@@ -13,6 +13,7 @@ export async function trafficCompleteness(days = 90) {
   const end = new Date(`${dayKey(addDays(new Date(), -1))}T00:00:00.000Z`);
   const start = addDays(end, -(days - 1));
   const interfaces = await prisma.interface.findMany({
+    where: { ifHighSpeedMbps: { gt: 0 } },
     include: { device: { select: { name: true } } },
     orderBy: [{ deviceId: "asc" }, { ifIndex: "asc" }],
   });

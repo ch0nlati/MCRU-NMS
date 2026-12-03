@@ -12,17 +12,21 @@ function gb(bytes: string): string {
 export default async function AccountingPage() {
   const me = await apiFetch<Me>("/api/v1/auth/me");
   if (me.status === 401) redirect("/login");
-  const [traffic, completeness, storage] = await Promise.all([
+  const [traffic, completeness, storage, live] = await Promise.all([
     apiFetch<{ data: TrafficRow[]; days: number }>("/api/v1/accounting/traffic?days=30&limit=200"),
     apiFetch<{ data: CompletenessData }>("/api/v1/accounting/completeness?days=90"),
     apiFetch<{ data: StorageStats }>("/api/v1/accounting/storage"),
+    apiFetch<{ provider: string; healthy: boolean }>("/api/v1/dashboard/live"),
   ]);
   const c = completeness.data?.data;
   const s = storage.data?.data;
+  const isPrometheus = live.data?.provider === "prometheus" && live.data?.healthy === true;
 
   return (
     <div className="min-h-screen">
-      <div className="bg-violet-900 px-4 py-1.5 text-center text-[11px] text-white">สภาพแวดล้อม: พัฒนา — ข้อมูลจำลอง · ไม่ใช่ระบบจริง</div>
+      <div className={`px-4 py-1.5 text-center text-[11px] text-white ${isPrometheus ? "bg-teal-800" : "bg-violet-900"}`}>
+        {isPrometheus ? "ข้อมูลจริง — Prometheus / SNMP Exporter · ข้อมูลรายวันยังไม่มี Collector" : "สภาพแวดล้อม: พัฒนา — ข้อมูลจำลอง · ไม่ใช่ระบบจริง"}
+      </div>
       <header className="border-b border-gray-200 bg-white px-4 py-3">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2">
           <Link href="/" className="text-sm font-bold text-teal-800">MCRU-NMS</Link>
@@ -40,6 +44,14 @@ export default async function AccountingPage() {
             <p className="text-xs text-gray-500">อ้างอิงคู่มือ: 4.2.4 · เก็บเฉพาะ Metadata (ไบต์เข้า/ออก) — ไม่เก็บเนื้อหาการสื่อสาร</p>
           </div>
           <a className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs hover:bg-gray-50" href="/api/v1/accounting/export">ส่งออก CSV (Audit)</a>
+        </div>
+
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+          <div className="font-semibold">อ่านค่าหน้านี้</div>
+          <div className="mt-1 leading-relaxed">
+            ตัวเลข <b>0%</b> หมายถึงยังไม่มีระเบียน <span className="mono">traffic_daily</span> ในช่วง 90 วัน — <b>ไม่ใช่อุปกรณ์ล่ม</b> และไม่ใช่ข้อมูลหาย
+            หน้านี้นับเฉพาะ Interface ที่มีความเร็วมากกว่า 0 (ไม่รวม LoopBack/Console) · ต้องมี Daily Traffic Collector เพื่อให้ความครบถ้วนเพิ่มขึ้น
+          </div>
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
@@ -72,11 +84,14 @@ export default async function AccountingPage() {
               <div className="mt-2 text-sm text-red-800">โหลดไม่ได้ (สถานะ {completeness.status})</div>
             ) : (
               <div className="mt-2 overflow-x-auto">
+                <div className="mb-2 text-[11px] text-gray-500">
+                  ขอบเขต: {c.interfaces} interfaces · คาดหวัง {c.expected} วัน-ลิงก์ · ช่วง {c.from} ถึง {c.to}
+                </div>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
                       <th className="py-1.5">อุปกรณ์ / พอร์ต</th>
-                      <th className="py-1.5">มี/คาด</th>
+                      <th className="py-1.5">มี/ขาด</th>
                       <th className="py-1.5">ขาด</th>
                     </tr>
                   </thead>
@@ -85,7 +100,9 @@ export default async function AccountingPage() {
                       <tr key={d.interfaceId} className="border-b border-gray-100 last:border-0">
                         <td className="mono py-1.5 text-xs">{d.device} · {d.ifName}</td>
                         <td className="py-1.5 text-xs">{d.presentDays}/{d.expectedDays}</td>
-                        <td className="py-1.5 text-xs text-orange-700">{d.missing.length > 0 ? d.missing.slice(0, 3).join(", ") + (d.missing.length > 3 ? "…" : "") : "ครบ"}</td>
+                        <td className="py-1.5 text-xs text-orange-700">
+                          {d.missing.length > 0 ? d.missing.slice(0, 3).join(", ") + (d.missing.length > 3 ? "…" : "") : "ครบ"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -98,6 +115,10 @@ export default async function AccountingPage() {
             <h2 className="text-sm font-semibold">ข้อมูลจราจร 30 วันล่าสุด</h2>
             {!traffic.data ? (
               <div className="mt-2 text-sm text-red-800">โหลดไม่ได้ (สถานะ {traffic.status})</div>
+            ) : traffic.data.data.length === 0 ? (
+              <div className="mt-2 rounded-md border border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
+                ยังไม่มีข้อมูลจราจรรายวันในช่วง 30 วันที่ผ่านมา — ต้องเปิด Daily Traffic Collector ก่อน
+              </div>
             ) : (
               <div className="mt-2 max-h-96 overflow-auto">
                 <table className="w-full text-sm">
