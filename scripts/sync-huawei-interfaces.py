@@ -1,12 +1,15 @@
 import json
+import os
 import subprocess
 import urllib.parse
 import urllib.request
 
 BASE = "http://127.0.0.1:9090"
-INSTANCE = "10.98.11.2"
-DEVICE_NAME = "MCRU-Core-Huawei"
-DEVICE_IP = "10.98.11.2"
+DEVICE_IP = os.environ.get("DEVICE_IP", "10.98.11.2")
+INSTANCE = DEVICE_IP
+DEVICE_NAME = os.environ.get("DEVICE_NAME", "MCRU-Core-Huawei")
+DEVICE_TYPE = os.environ.get("DEVICE_TYPE", "core_switch")
+DEVICE_LAYER = os.environ.get("DEVICE_LAYER", "core")
 
 
 def query(expr):
@@ -56,7 +59,7 @@ if not rows:
 
 sql = f"""
 INSERT INTO devices ("id", "name", "type", "mgmtIp", "layer", "status", "origin", "createdAt", "updatedAt", "snmpVersion", "snmpPort")
-VALUES (gen_random_uuid(), '{DEVICE_NAME}', 'core_switch', '{DEVICE_IP}', 'core', 'discovered', 'real', now(), now(), '2c', 161)
+VALUES (gen_random_uuid(), '{DEVICE_NAME}', '{DEVICE_TYPE}', '{DEVICE_IP}', '{DEVICE_LAYER}', 'discovered', 'real', now(), now(), '2c', 161)
 ON CONFLICT ("mgmtIp") DO UPDATE SET "name" = EXCLUDED."name", "type" = EXCLUDED."type", "layer" = EXCLUDED."layer", "updatedAt" = now();
 
 WITH d AS (SELECT "id" FROM devices WHERE "mgmtIp" = '{DEVICE_IP}')
