@@ -11,7 +11,7 @@ export default async function IpamPage() {
   if (me.status === 401) redirect("/login");
   const [subnets, devices, live] = await Promise.all([
     apiFetch<{ data: IpSubnet[] }>("/api/v1/ipam/subnets"),
-    apiFetch<DeviceList>("/api/v1/devices?pageSize=100"),
+    apiFetch<DeviceList>("/api/v1/devices?pageSize=200"),
     apiFetch<{ provider: string; healthy: boolean }>("/api/v1/dashboard/live"),
   ]);
   const canWrite = (me.data?.user.permissions ?? []).includes("inventory.write");
