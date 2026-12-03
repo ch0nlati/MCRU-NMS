@@ -1945,8 +1945,9 @@ export function createApp() {
       requirePermission(user, "performance.read");
       const provider = providerName();
       const interfaces = await prisma.interface.findMany({
+        where: { ifHighSpeedMbps: { gt: 0 } },
         include: { device: { select: { name: true, layer: true, mgmtIp: true } } },
-        orderBy: [{ deviceId: "asc" }, { ifIndex: "asc" }],
+        orderBy: [{ ifHighSpeedMbps: "desc" }, { deviceId: "asc" }, { ifIndex: "asc" }],
       });
       const links = await Promise.all(
         interfaces.map(async (i) => {
