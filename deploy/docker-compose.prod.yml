@@ -43,6 +43,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
+      NMS_DATA_ORIGINS: ${NMS_DATA_ORIGINS:-production}
       DATABASE_URL: postgresql://${POSTGRES_USER:-nms}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nms}?schema=public
       MASTER_KEY: ${MASTER_KEY:?MASTER_KEY ต้องถูกกำหนด (hex 64 ตัว)}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?INTERNAL_TOKEN ต้องถูกกำหนด}

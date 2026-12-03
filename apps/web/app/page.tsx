@@ -49,8 +49,8 @@ export default async function DashboardPage() {
 
   const data = summary.data;
   const liveData = live.data;
-  const isSimulated = data?.dataOrigins !== "production";
   const prometheusConnected = liveData?.provider === "prometheus" && liveData.healthy === true;
+  const isSimulated = liveData ? liveData.provider === "simulated" : data?.dataOrigins !== "production";
   const interfaceCount = liveData?.interfaces?.count ?? 0;
   const trafficWaiting = prometheusConnected
     ? interfaceCount === 0
@@ -63,6 +63,10 @@ export default async function DashboardPage() {
       {isSimulated ? (
         <div className="bg-violet-900 px-4 py-1.5 text-center text-[11px] text-white">
           สภาพแวดล้อม: พัฒนา — ข้อมูลจำลอง (sim-*) · ไม่ใช่ระบบจริง
+        </div>
+      ) : prometheusConnected ? (
+        <div className="bg-teal-800 px-4 py-1.5 text-center text-[11px] text-white">
+          ข้อมูลจริง — Prometheus / SNMP Exporter · บางตัวชี้วัดยังไม่มีแหล่งข้อมูล
         </div>
       ) : null}
 
@@ -207,7 +211,11 @@ export default async function DashboardPage() {
                   อุปกรณ์ระดับ Core:{" "}
                   <b>{data.devices.byType.find((t) => t.type === "core_switch")?.count ?? 0}</b> ตัว
                 </div>
-                <div className="mt-2 text-[11px] text-gray-500">สถานะ CPU/RAM/อุณหภูมิ จะแสดงเมื่อเชื่อม SNMP</div>
+                <div className="mt-2 text-[11px] text-gray-500">
+                  {prometheusConnected
+                    ? "SNMP/Prometheus เชื่อมแล้ว — ยังไม่มี metric CPU/RAM/อุณหภูมิ (ต้องเพิ่ม OID/collector)"
+                    : "สถานะ CPU/RAM/อุณหภูมิ จะแสดงเมื่อเชื่อม SNMP"}
+                </div>
               </Card>
               <Card title="ปริมาณการใช้ 24 ชม." hint="4.2.2">
                 {liveData?.traffic ? (
