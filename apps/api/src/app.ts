@@ -1200,7 +1200,7 @@ export function createApp() {
         const parsed = parseCidr(scope.cidr);
         if (!parsed.ok) unprocessable(`ช่วง IP ในทะเบียนไม่ถูกต้อง: ${parsed.error}`);
         const hosts = hostList(parsed.cidr);
-        if (hosts.length > 256) unprocessable("สแกนได้ไม่เกิน 256 hosts ต่อครั้ง");
+        if (hosts.length > 1024) unprocessable("สแกนได้ไม่เกิน 1,024 hosts ต่อครั้ง");
         const ports = body?.ports && body.ports.length > 0 ? body.ports : [22, 80, 443];
         if (ports.length > 10 || ports.some((p) => !Number.isInteger(p) || p < 1 || p > 65535)) {
           badRequest("ports ต้องเป็นจำนวนเต็ม 1–65535 และไม่เกิน 10 ค่า");
