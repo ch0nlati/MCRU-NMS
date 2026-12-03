@@ -1,6 +1,7 @@
 import { prisma } from "@mcru/db";
 import { percentile95 } from "@mcru/shared";
-import { providerName, simulatedAvailability, simulatedMonthlySamples } from "./metrics.ts";
+import { config } from "./config.ts";
+import { prometheusP95, providerName, simulatedAvailability, simulatedMonthlySamples } from "./metrics.ts";
 import { storageStats, trafficCompleteness } from "./accounting.ts";
 
 function monthRange(month: string) {
@@ -50,7 +51,7 @@ export async function buildMonthlyReport(
       prisma.securityEvent.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { severity: true, flagsLegal: true, flagsPdpa: true, status: true } }),
       prisma.checklistRun.findMany({ where: { runDate: { gte: start, lt: end } }, select: { signedAt: true } }),
       prisma.alert.findMany({ where: { startedAt: { gte: start, lt: end } }, select: { severity: true } }),
-      prisma.interface.findMany({ include: { device: { select: { name: true, layer: true } } } }),
+      prisma.interface.findMany({ include: { device: { select: { name: true, layer: true, mgmtIp: true } } } }),
       trafficCompleteness(90),
       storageStats(90),
     ]);
@@ -76,18 +77,29 @@ export async function buildMonthlyReport(
   let availabilityPct: number | null = null;
   if (provider === "simulated") {
     availabilityPct = simulatedAvailability(`${month}:wan`).availabilityPct;
-  } else {
-    notes.push("Availability/95th ต้องมี Prometheus จึงจะคำนวณในรายงานได้");
+  } else if (provider === "prometheus") {
+    notes.push("Availability SLA ยังไม่มี metric ระดับบริการ — KPI Availability แสดง “—” จนกว่าจะมีแหล่งข้อมูล SLA");
   }
 
-  const linkPerf = interfaces
-    .filter((i) => i.device.layer === "core")
-    .map((i) => {
-      if (provider !== "simulated") return { device: i.device.name, ifName: i.ifName, p95: null as number | null };
-      const samples = simulatedMonthlySamples(`${i.device.name}:${i.ifName}`);
-      return { device: i.device.name, ifName: i.ifName, p95: Number(percentile95(samples).toFixed(1)) };
-    })
-    .sort((a, b) => (b.p95 ?? -1) - (a.p95 ?? -1));
+  const candidates = interfaces
+    .filter((i) => (i.device.layer === "core" || i.device.layer === "distribution") && (i.ifHighSpeedMbps ?? 0) > 0)
+    .sort((a, b) => (b.ifHighSpeedMbps ?? 0) - (a.ifHighSpeedMbps ?? 0))
+    .slice(0, 5);
+  const linkPerf = (
+    await Promise.all(
+      candidates.map(async (i) => {
+        if (provider === "simulated") {
+          const samples = simulatedMonthlySamples(`${i.device.name}:${i.ifName}`);
+          return { device: i.device.name, ifName: i.ifName, p95: Number(percentile95(samples).toFixed(1)) };
+        }
+        if (provider === "prometheus" && config.prometheusUrl) {
+          const p95 = await prometheusP95(config.prometheusUrl, i.device.mgmtIp, i.ifName, i.ifHighSpeedMbps ?? 1000);
+          return { device: i.device.name, ifName: i.ifName, p95: p95 === null ? null : Number(p95.toFixed(1)) };
+        }
+        return { device: i.device.name, ifName: i.ifName, p95: null as number | null };
+      }),
+    )
+  ).sort((a, b) => (b.p95 ?? -1) - (a.p95 ?? -1));
   const maxP95 = linkPerf.find((l) => l.p95 !== null)?.p95 ?? null;
 
   const securityHigh = securityEvents.filter((e) => e.severity === "critical" || e.severity === "high").length;
@@ -184,7 +196,7 @@ export async function buildMonthlyReport(
       },
       changes: { total: changes.length, completed, rolledBack, rollbackPct, pendingApproval: changes.filter((c) => c.status === "pending_approval").length },
       security: { total: securityEvents.length, high: securityHigh, open: securityOpen, legal, pdpa },
-      accounting: { completenessPct: completeness.completenessPct, missingDays: completeness.missingDays, storage },
+      accounting: { completenessPct: completeness.completenessPct, missingDays: completeness.missingDays, interfaces: completeness.interfaces, expected: completeness.expected, present: completeness.present, storage },
       recommendations: { text: existing?.recommendations ?? "", satisfactionScore: satisfaction },
     },
     kpis,
