@@ -138,7 +138,7 @@ export async function getProviderStatus() {
 /* -------------------- Prometheus adapter -------------------- */
 
 function escapeProm(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\\\$&");
 }
 
 async function prometheusQueryRange(

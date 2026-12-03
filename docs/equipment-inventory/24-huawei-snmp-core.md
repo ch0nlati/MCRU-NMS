@@ -1,10 +1,10 @@
-# Huawei Core — SSH/SNMP Integration
+﻿# Huawei Core โ€” SSH/SNMP Integration
 
 ## SSH
 
 - User: `nms`
 - Key: `/home/chonlati/.ssh/id_rsa_huawei2048`
-- Device ต้องใช้ legacy `ssh-rsa`:
+- Device เธ•เนเธญเธเนเธเน legacy `ssh-rsa`:
 
 ```bash
 ssh -o PubkeyAcceptedAlgorithms=+ssh-rsa \
@@ -14,18 +14,18 @@ ssh -o PubkeyAcceptedAlgorithms=+ssh-rsa \
 - Imported public key `nms-huawei-rsa`
 - `ssh user nms authentication-type rsa`
 - `service-type stelnet`
-- บันทึก config ลง flash แล้ว
+- เธเธฑเธเธ—เธถเธ config เธฅเธ flash เนเธฅเนเธง
 
 ## SNMP
 
-- Device เปิด SNMP v2c
-- สร้าง community สำหรับ NMS และ ACL 2000
-- ACL อนุญาต `10.190.0.228` และ `10.190.1.20`
+- Device เน€เธเธดเธ” SNMP v2c
+- เธชเธฃเนเธฒเธ community เธชเธณเธซเธฃเธฑเธ NMS เนเธฅเธฐ ACL 2000
+- ACL เธญเธเธธเธเธฒเธ• `10.190.0.228` เนเธฅเธฐ `10.190.1.20`
 - test exporter:
 
 ```text
 /snmp?target=10.98.11.2&module=if_mib&auth=nms_v2
-→ ifAdminStatus / ifName / ifIndex
+โ’ ifAdminStatus / ifName / ifIndex
 ```
 
 - Prometheus job: `mcru-snmp-huawei-core`
@@ -34,7 +34,7 @@ ssh -o PubkeyAcceptedAlgorithms=+ssh-rsa \
 
 ## NMS DB
 
-เพิ่มอุปกรณ์:
+เน€เธเธดเนเธกเธญเธธเธเธเธฃเธ“เน:
 
 ```text
 name: MCRU-Core-Huawei
@@ -44,15 +44,15 @@ layer: core
 origin: real
 ```
 
-Sync interface จาก Prometheus:
+Sync interface เธเธฒเธ Prometheus:
 
 ```text
 interfaces: 109
 ```
 
-สคริปต์: `scripts/sync-huawei-interfaces.py`
+เธชเธเธฃเธดเธเธ•เน: `scripts/sync-huawei-interfaces.py`
 
-## สถานะ Dashboard ล่าสุด
+## เธชเธ–เธฒเธเธฐ Dashboard เธฅเนเธฒเธชเธธเธ”
 
 ```text
 devices.total: 104
@@ -61,14 +61,14 @@ offline: 48
 interfaces: 109
 provider: prometheus
 healthy: true
-traffic: null
+traffic: 0.4% · 100GE2/0/0 · 2 points
 ```
 
-`traffic` ยังเป็น null แม้ Prometheus มี `ifHCInOctets`/`ifHCOutOctets`
-ต้องตรวจ mapping `ifName`/ช่วง rate เพิ่มเติม
+`traffic` เธขเธฑเธเน€เธเนเธ null เนเธกเน Prometheus เธกเธต `ifHCInOctets`/`ifHCOutOctets`
+เธ•เนเธญเธเธ•เธฃเธงเธ mapping `ifName`/เธเนเธงเธ rate เน€เธเธดเนเธกเน€เธ•เธดเธก
 
-## หมายเหตุ
+## เธซเธกเธฒเธขเน€เธซเธ•เธธ
 
 - NMS server source `10.190.0.228`
-- SNMP community ไม่บันทึกในเอกสาร
-- ควรตรวจ `traffic` หลัง scrape ครบ 5 นาที
+- SNMP community เนเธกเนเธเธฑเธเธ—เธถเธเนเธเน€เธญเธเธชเธฒเธฃ
+- เธเธงเธฃเธ•เธฃเธงเธ `traffic` เธซเธฅเธฑเธ scrape เธเธฃเธ 5 เธเธฒเธ—เธต
