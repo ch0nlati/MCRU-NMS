@@ -1896,9 +1896,9 @@ export function createApp() {
       let traffic: unknown = null;
       if (provider === "simulated" || provider === "prometheus") {
         const iface = await prisma.interface.findFirst({
-          where: { device: { layer: "core" } },
+          where: { device: { layer: "core" }, ifHighSpeedMbps: { gt: 0 } },
           include: { device: { select: { name: true, mgmtIp: true } } },
-          orderBy: { ifIndex: "asc" },
+          orderBy: { ifHighSpeedMbps: "desc" },
         });
         if (iface) {
           const speedMbps = iface.ifHighSpeedMbps ?? 1000;
