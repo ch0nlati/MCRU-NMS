@@ -1888,6 +1888,7 @@ export function createApp() {
       const health = await getDeviceHealth(devices);
       const status = await getProviderStatus();
       const provider = providerName();
+      const interfaceCount = await prisma.interface.count();
       const online = health ? [...health.values()].filter((h) => h.online).length : null;
       const warning = health ? [...health.values()].filter((h) => h.warning).length : null;
       const offline = health ? health.size - (online ?? 0) : null;
@@ -1932,6 +1933,7 @@ export function createApp() {
         healthy: status.healthy,
         note: status.note,
         devices: { total: devices.length, online, offline, warning },
+        interfaces: { count: interfaceCount },
         traffic,
         ap: provider === "simulated" ? simulatedApMetrics() : null,
         availability: provider === "simulated" ? simulatedAvailability(`${month}:wan`) : null,

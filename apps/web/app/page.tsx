@@ -50,6 +50,13 @@ export default async function DashboardPage() {
   const data = summary.data;
   const liveData = live.data;
   const isSimulated = data?.dataOrigins !== "production";
+  const prometheusConnected = liveData?.provider === "prometheus" && liveData.healthy === true;
+  const interfaceCount = liveData?.interfaces?.count ?? 0;
+  const trafficWaiting = prometheusConnected
+    ? interfaceCount === 0
+      ? "เชื่อม Prometheus แล้ว แต่ยังไม่มี Interface ในทะเบียน (0) — เพิ่มอุปกรณ์/Interface ก่อน"
+      : "เชื่อม Prometheus แล้ว แต่ยังไม่มี time-series จาก Interface"
+    : "รอเชื่อม Collector (Prometheus + blackbox_exporter)";
 
   return (
     <div className="min-h-screen">
@@ -192,7 +199,7 @@ export default async function DashboardPage() {
                     </div>
                   </div>
                 ) : (
-                  <Waiting text="รอเชื่อม Collector (Prometheus + blackbox_exporter)" />
+                  <Waiting text={trafficWaiting} />
                 )}
               </Card>
               <Card title="Core Switch" hint="2.1.3">
@@ -215,7 +222,7 @@ export default async function DashboardPage() {
                     </div>
                   </div>
                 ) : (
-                  <Waiting text="รอเชื่อม Prometheus — กราฟจะแสดงเมื่อมี time-series" />
+                  <Waiting text={trafficWaiting} />
                 )}
               </Card>
             </div>
@@ -278,7 +285,11 @@ export default async function DashboardPage() {
                     <div className="text-xs text-gray-500">Availability</div>
                     <div className="text-lg font-semibold">{liveData?.availability ? `${liveData.availability.availabilityPct}%` : "—"}</div>
                     <div className="text-[11px] text-gray-500">
-                      {liveData?.availability ? `เป้า ≥ ${liveData.availability.targetPct}% · down ${liveData.availability.downMinutes} นาที` : "รอคำนวณจาก Polling"}
+                      {liveData?.availability
+                        ? `เป้า ≥ ${liveData.availability.targetPct}% · down ${liveData.availability.downMinutes} นาที`
+                        : prometheusConnected
+                          ? "ยังไม่มี metric Availability/WAN ใน Prometheus"
+                          : "รอคำนวณจาก Polling"}
                     </div>
                   </div>
                   <div>

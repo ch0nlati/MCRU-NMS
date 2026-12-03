@@ -319,6 +319,7 @@ export type LiveData = {
   healthy: boolean;
   note: string;
   devices: { total: number; online: number | null; offline: number | null; warning: number | null };
+  interfaces: { count: number };
   traffic: {
     label: string;
     speedMbps: number;
