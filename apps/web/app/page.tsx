@@ -243,11 +243,14 @@ export default async function DashboardPage() {
                 {liveData?.ap ? (
                   <>
                     <div className="grid grid-cols-3 gap-2 text-center">
-                      <div><div className="text-xl font-bold">{liveData.ap.online}/{liveData.ap.total}</div><div className="text-[10px] text-gray-500">AP ออนไลน์</div></div>
+                      <div><Link href="/wlc/aps?state=online" className="text-xl font-bold hover:underline">{liveData.ap.online}/{liveData.ap.total}</Link><div className="text-[10px] text-gray-500">AP ออนไลน์</div></div>
                       <div><div className="text-xl font-bold">{liveData.ap.clients.toLocaleString()}</div><div className="text-[10px] text-gray-500">ผู้ใช้เชื่อมต่อ</div></div>
-                      <div><div className="text-xl font-bold">{liveData.ap.total - liveData.ap.online}</div><div className="text-[10px] text-gray-500">AP หลุด</div></div>
+                      <div><Link href="/wlc/aps?state=offline" className="text-xl font-bold hover:underline">{liveData.ap.total - liveData.ap.online}</Link><div className="text-[10px] text-gray-500">AP หลุด</div></div>
                     </div>
-                    <div className="mt-2 text-[10px] text-gray-500">WLC ACC1 · อัปเดตทุก 5 นาที</div>
+                    <div className="mt-2 flex items-center justify-between text-[10px] text-gray-500">
+                      <span>WLC ACC1 · อัปเดตทุก 5 นาที</span>
+                      <Link href="/wlc/aps?state=all" className="font-semibold text-teal-800 hover:underline">ดูรายละเอียด AP →</Link>
+                    </div>
                   </>
                 ) : (
                   <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">

@@ -142,12 +142,35 @@ def collect():
         raise RuntimeError(f"cannot parse WLC totals: ap={ap_totals} station={station_totals}")
     ap_total = ap_totals[-1]
     clients = station_totals[-1]
-    online = len(re.findall(r"\bnor\b", ap_plain))
+    aps = []
+    for line in ap_plain.splitlines():
+        m = re.match(r"^\s*\d+\s+([0-9a-fA-F]{4}(?:-[0-9a-fA-F]{4}){2})\s+(.+)$", line)
+        if not m:
+            continue
+        mac = m.group(1)
+        parts = m.group(2).split()
+        state_index = next((i for i, p in enumerate(parts) if p in {"nor", "fault", "idle", "offline", "online"}), -1)
+        if state_index < 0 or len(parts) < 3:
+            continue
+        ip = next((p for p in parts[1:state_index] if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", p)), None)
+        model = parts[state_index - 1] if state_index > 1 and parts[state_index - 1] != ip else None
+        aps.append({
+            "mac": mac,
+            "name": parts[0],
+            "site": parts[1] if len(parts) > 1 else None,
+            "ip": ip,
+            "model": model,
+            "state": parts[state_index],
+        })
+    online = sum(1 for a in aps if a["state"] == "nor")
     if online <= 0:
-        online = ap_total
+        online = len(re.findall(r"\bnor\b", ap_plain)) or ap_total
     online = min(online, ap_total)
     offline = max(0, ap_total - online)
-    return {"apTotal": ap_total, "apOnline": online, "apOffline": offline, "clients": clients}
+    result = {"apTotal": ap_total, "apOnline": online, "apOffline": offline, "clients": clients}
+    if aps:
+        result["aps"] = aps
+    return result
 
 
 def main():

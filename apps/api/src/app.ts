@@ -3086,7 +3086,13 @@ export function createApp() {
       "/internal/wlc/stats",
       async ({ request, body }) => {
         assertInternalToken(request);
-        const input = body as { apTotal?: number; apOnline?: number; apOffline?: number; clients?: number };
+        const input = body as {
+          apTotal?: number;
+          apOnline?: number;
+          apOffline?: number;
+          clients?: number;
+          aps?: Array<{ mac?: string; name?: string; site?: string; ip?: string; model?: string; state?: string }>;
+        };
         const nums = [input.apTotal, input.apOnline, input.apOffline, input.clients];
         if (!nums.every((n) => Number.isInteger(n) && n !== undefined && n >= 0)) {
           badRequest("apTotal/apOnline/apOffline/clients ต้องเป็นจำนวนเต็มไม่ติดลบ");
@@ -3094,10 +3100,30 @@ export function createApp() {
         const apTotal = input.apTotal!;
         const apOnline = Math.min(input.apOnline!, apTotal);
         const apOffline = Math.min(input.apOffline ?? apTotal - apOnline, apTotal);
-        const snapshot = await prisma.wlcSnapshot.upsert({
-          where: { id: 1 },
-          update: { apTotal, apOnline, apOffline, clients: input.clients! },
-          create: { id: 1, apTotal, apOnline, apOffline, clients: input.clients! },
+        const aps = Array.isArray(input.aps)
+          ? input.aps
+              .filter((a) => a.mac && a.name)
+              .slice(0, 5000)
+              .map((a) => ({
+                mac: String(a.mac),
+                name: String(a.name),
+                site: a.site ? String(a.site) : null,
+                ip: a.ip ? String(a.ip) : null,
+                model: a.model ? String(a.model) : null,
+                state: a.state ? String(a.state) : "unknown",
+              }))
+          : null;
+        const snapshot = await prisma.$transaction(async (tx) => {
+          const saved = await tx.wlcSnapshot.upsert({
+            where: { id: 1 },
+            update: { apTotal, apOnline, apOffline, clients: input.clients! },
+            create: { id: 1, apTotal, apOnline, apOffline, clients: input.clients! },
+          });
+          if (aps) {
+            await tx.wlcApSnapshot.deleteMany();
+            if (aps.length > 0) await tx.wlcApSnapshot.createMany({ data: aps });
+          }
+          return saved;
         });
         await writeAudit({
           actorId: null,
@@ -3106,11 +3132,34 @@ export function createApp() {
           action: "wlc.stats.ingest",
           entityType: "wlc_snapshot",
           entityId: "1",
-          after: { apTotal, apOnline, apOffline, clients: snapshot.clients },
+          after: { apTotal, apOnline, apOffline, clients: snapshot.clients, aps: aps?.length ?? null },
         });
         return { data: snapshot };
       },
     )
+    .get("/api/v1/wlc/aps", async ({ request, query }) => {
+      const user = await requireUser(request);
+      requirePermission(user, "dashboard.read");
+      const state = query.state ?? "all";
+      if (!["all", "online", "offline"].includes(state)) badRequest("state ต้องเป็น online, offline หรือ all");
+      const [aps, snapshot] = await Promise.all([
+        prisma.wlcApSnapshot.findMany({
+          where: state === "online" ? { state: "nor" } : state === "offline" ? { state: { not: "nor" } } : undefined,
+          orderBy: [{ state: "asc" }, { name: "asc" }],
+        }),
+        prisma.wlcSnapshot.findUnique({ where: { id: 1 } }),
+      ]);
+      return {
+        data: aps,
+        meta: {
+          state,
+          total: snapshot?.apTotal ?? aps.length,
+          online: snapshot?.apOnline ?? null,
+          offline: snapshot?.apOffline ?? null,
+          updatedAt: snapshot?.updatedAt ?? null,
+        },
+      };
+    })
     .post(
       "/internal/traffic/daily",
       async ({ request, body }) => {

@@ -1137,3 +1137,16 @@ model WlcSnapshot {
 
   @@map("wlc_snapshots")
 }
+
+model WlcApSnapshot {
+  id        String   @id @default(uuid()) @db.Uuid
+  mac       String   @unique
+  name      String
+  site      String?
+  ip        String?
+  model     String?
+  state     String
+  updatedAt DateTime @updatedAt
+
+  @@map("wlc_ap_snapshots")
+}
