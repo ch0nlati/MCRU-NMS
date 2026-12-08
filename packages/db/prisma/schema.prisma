@@ -1126,3 +1126,14 @@ model Equipment {
   @@index([updatedAt])
   @@map("equipment")
 }
+
+model WlcSnapshot {
+  id        Int      @id @default(1)
+  apTotal   Int      @default(0)
+  apOnline  Int      @default(0)
+  apOffline Int      @default(0)
+  clients   Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@map("wlc_snapshots")
+}

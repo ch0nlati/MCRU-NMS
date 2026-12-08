@@ -1889,6 +1889,7 @@ export function createApp() {
       const status = await getProviderStatus();
       const provider = providerName();
       const interfaceCount = await prisma.interface.count();
+      const wlc = await prisma.wlcSnapshot.findUnique({ where: { id: 1 } }).catch(() => null);
       const online = health ? [...health.values()].filter((h) => h.online).length : null;
       const warning = health ? [...health.values()].filter((h) => h.warning).length : null;
       const offline = health ? health.size - (online ?? 0) : null;
@@ -1937,7 +1938,7 @@ export function createApp() {
         devices: { total: devices.length, online, offline, warning },
         interfaces: { count: interfaceCount },
         traffic,
-        ap: provider === "simulated" ? simulatedApMetrics() : null,
+        ap: provider === "simulated" ? simulatedApMetrics() : wlc ? { total: wlc.apTotal, online: wlc.apOnline, clients: wlc.clients } : null,
         availability: provider === "simulated" ? simulatedAvailability(`${month}:wan`) : null,
         month,
       };
@@ -3081,6 +3082,35 @@ export function createApp() {
     })
 
     /* ---------- accounting (Phase 5) ---------- */
+    .post(
+      "/internal/wlc/stats",
+      async ({ request, body }) => {
+        assertInternalToken(request);
+        const input = body as { apTotal?: number; apOnline?: number; apOffline?: number; clients?: number };
+        const nums = [input.apTotal, input.apOnline, input.apOffline, input.clients];
+        if (!nums.every((n) => Number.isInteger(n) && n !== undefined && n >= 0)) {
+          badRequest("apTotal/apOnline/apOffline/clients ต้องเป็นจำนวนเต็มไม่ติดลบ");
+        }
+        const apTotal = input.apTotal!;
+        const apOnline = Math.min(input.apOnline!, apTotal);
+        const apOffline = Math.min(input.apOffline ?? apTotal - apOnline, apTotal);
+        const snapshot = await prisma.wlcSnapshot.upsert({
+          where: { id: 1 },
+          update: { apTotal, apOnline, apOffline, clients: input.clients! },
+          create: { id: 1, apTotal, apOnline, apOffline, clients: input.clients! },
+        });
+        await writeAudit({
+          actorId: null,
+          actorName: "WLC Collector",
+          actorIp: clientIp(request),
+          action: "wlc.stats.ingest",
+          entityType: "wlc_snapshot",
+          entityId: "1",
+          after: { apTotal, apOnline, apOffline, clients: snapshot.clients },
+        });
+        return { data: snapshot };
+      },
+    )
     .post(
       "/internal/traffic/daily",
       async ({ request, body }) => {

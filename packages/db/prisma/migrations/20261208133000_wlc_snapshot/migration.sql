@@ -1,0 +1,9 @@
+CREATE TABLE "wlc_snapshots" (
+  "id" INTEGER NOT NULL DEFAULT 1,
+  "apTotal" INTEGER NOT NULL DEFAULT 0,
+  "apOnline" INTEGER NOT NULL DEFAULT 0,
+  "apOffline" INTEGER NOT NULL DEFAULT 0,
+  "clients" INTEGER NOT NULL DEFAULT 0,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "wlc_snapshots_pkey" PRIMARY KEY ("id")
+);
