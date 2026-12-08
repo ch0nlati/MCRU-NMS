@@ -241,11 +241,14 @@ export default async function DashboardPage() {
             <div className="grid gap-3 lg:grid-cols-3">
               <Card title="Access Point / ผู้ใช้" hint="TBD-DEV-03">
                 {liveData?.ap ? (
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div><div className="text-xl font-bold">{liveData.ap.online}/{liveData.ap.total}</div><div className="text-[10px] text-gray-500">AP ออนไลน์</div></div>
-                    <div><div className="text-xl font-bold">{liveData.ap.clients.toLocaleString()}</div><div className="text-[10px] text-gray-500">ผู้ใช้เชื่อมต่อ</div></div>
-                    <div><div className="text-xl font-bold">{liveData.ap.total - liveData.ap.online}</div><div className="text-[10px] text-gray-500">AP หลุด</div></div>
-                  </div>
+                  <>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div><div className="text-xl font-bold">{liveData.ap.online}/{liveData.ap.total}</div><div className="text-[10px] text-gray-500">AP ออนไลน์</div></div>
+                      <div><div className="text-xl font-bold">{liveData.ap.clients.toLocaleString()}</div><div className="text-[10px] text-gray-500">ผู้ใช้เชื่อมต่อ</div></div>
+                      <div><div className="text-xl font-bold">{liveData.ap.total - liveData.ap.online}</div><div className="text-[10px] text-gray-500">AP หลุด</div></div>
+                    </div>
+                    <div className="mt-2 text-[10px] text-gray-500">WLC ACC1 · อัปเดตทุก 5 นาที</div>
+                  </>
                 ) : (
                   <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
                     <div className="font-medium">ยังไม่มีแหล่งข้อมูล Wireless Controller</div>
@@ -337,7 +340,7 @@ export default async function DashboardPage() {
                   {[
                     ["SIEM / Wazuh", data.integrations.siem],
                     ["ระบบพิสูจน์ตัวตน", data.integrations.auth],
-                    ["Wireless Controller", data.integrations.wlc],
+                    ["Wireless Controller", data.integrations.wlc || Boolean(liveData?.ap)],
                   ].map(([label, ok]) => (
                     <li key={String(label)} className="flex items-center justify-between border-b border-gray-100 py-1.5 last:border-0">
                       <span>{label}</span>
