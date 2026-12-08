@@ -1897,7 +1897,7 @@ export function createApp() {
       if (provider === "simulated" || provider === "prometheus") {
         const iface = await prisma.interface.findFirst({
           where: { device: { layer: "core" }, ifHighSpeedMbps: { gt: 0 } },
-          include: { device: { select: { name: true, mgmtIp: true } } },
+          include: { device: { select: { id: true, name: true, mgmtIp: true } } },
           orderBy: { ifHighSpeedMbps: "desc" },
         });
         if (iface) {
@@ -1907,6 +1907,7 @@ export function createApp() {
             const last = series[series.length - 1]?.v ?? 0;
             traffic = {
               label: `${iface.device.name} · ${iface.ifName}`,
+              deviceId: iface.device.id,
               speedMbps,
               currentUtilPct: Number(last.toFixed(1)),
               currentBps: Math.round((last / 100) * speedMbps * 1_000_000),
@@ -1918,6 +1919,7 @@ export function createApp() {
             traffic = series
               ? {
                   label: `${iface.device.name} · ${iface.ifName}`,
+                  deviceId: iface.device.id,
                   speedMbps,
                   currentUtilPct: last === null ? null : Number(last.toFixed(1)),
                   currentBps: last === null ? null : Math.round((last / 100) * speedMbps * 1_000_000),
@@ -1940,12 +1942,13 @@ export function createApp() {
         month,
       };
     })
-    .get("/api/v1/performance/links", async ({ request }) => {
+    .get("/api/v1/performance/links", async ({ request, query }) => {
       const user = await requireUser(request);
       requirePermission(user, "performance.read");
       const provider = providerName();
+      const deviceId = typeof query.deviceId === "string" && query.deviceId ? query.deviceId : undefined;
       const interfaces = await prisma.interface.findMany({
-        where: { ifHighSpeedMbps: { gt: 0 } },
+        where: { ifHighSpeedMbps: { gt: 0 }, ...(deviceId ? { deviceId } : {}) },
         include: { device: { select: { name: true, layer: true, mgmtIp: true } } },
         orderBy: [{ ifHighSpeedMbps: "desc" }, { deviceId: "asc" }, { ifIndex: "asc" }],
       });
@@ -1954,6 +1957,7 @@ export function createApp() {
           const speedMbps = i.ifHighSpeedMbps ?? 1000;
           const base = {
             interfaceId: i.id,
+            deviceId: i.deviceId,
             device: i.device.name,
             layer: i.device.layer,
             ifName: i.ifName,

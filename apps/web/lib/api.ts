@@ -322,6 +322,7 @@ export type LiveData = {
   interfaces: { count: number };
   traffic: {
     label: string;
+    deviceId: string;
     speedMbps: number;
     currentUtilPct: number;
     currentBps: number;
@@ -334,6 +335,7 @@ export type LiveData = {
 
 export type LinkMetric = {
   interfaceId: string;
+  deviceId: string;
   device: string;
   layer: string;
   ifName: string;

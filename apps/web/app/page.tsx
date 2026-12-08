@@ -228,6 +228,9 @@ export default async function DashboardPage() {
                     <div className="mt-1 text-[10px] text-gray-500">
                       {liveData.traffic.speedMbps.toLocaleString()} Mbps · {liveData.provider === "simulated" ? "ข้อมูลจำลอง" : "Prometheus"}
                     </div>
+                    <Link href={`/devices/${liveData.traffic.deviceId}/interfaces`} className="mt-2 inline-block text-[11px] font-semibold text-teal-800 hover:underline">
+                      ดูรายละเอียด Interface ทั้งหมด →
+                    </Link>
                   </div>
                 ) : (
                   <Waiting text={trafficWaiting} />
