@@ -247,7 +247,15 @@ export default async function DashboardPage() {
                     <div><div className="text-xl font-bold">{liveData.ap.total - liveData.ap.online}</div><div className="text-[10px] text-gray-500">AP หลุด</div></div>
                   </div>
                 ) : (
-                  <Waiting text="รอข้อมูลจาก Wireless Controller" />
+                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">
+                    <div className="font-medium">ยังไม่มีแหล่งข้อมูล Wireless Controller</div>
+                    <div className="mt-1 text-[11px] text-gray-500">
+                      ยังไม่มี AP/WLC ในทะเบียนหรือ integration — จึงไม่สามารถแสดงจำนวน AP/ผู้ใช้ได้
+                    </div>
+                    <Link href="/equipment" className="mt-2 inline-block text-[11px] font-semibold text-teal-800 hover:underline">
+                      ตรวจสอบ Equipment Inventory →
+                    </Link>
+                  </div>
                 )}
               </Card>
               <Card title="เหตุขัดข้องล่าสุด">
