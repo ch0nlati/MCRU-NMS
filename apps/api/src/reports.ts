@@ -1,7 +1,7 @@
 import { prisma } from "@mcru/db";
 import { percentile95 } from "@mcru/shared";
 import { config } from "./config.ts";
-import { prometheusP95, providerName, simulatedAvailability, simulatedMonthlySamples } from "./metrics.ts";
+import { prometheusAvailability, prometheusP95, providerName, simulatedAvailability, simulatedMonthlySamples } from "./metrics.ts";
 import { storageStats, trafficCompleteness } from "./accounting.ts";
 
 function monthRange(month: string) {
@@ -77,8 +77,16 @@ export async function buildMonthlyReport(
   let availabilityPct: number | null = null;
   if (provider === "simulated") {
     availabilityPct = simulatedAvailability(`${month}:wan`).availabilityPct;
-  } else if (provider === "prometheus") {
-    notes.push("Availability SLA ยังไม่มี metric ระดับบริการ — KPI Availability แสดง “—” จนกว่าจะมีแหล่งข้อมูล SLA");
+  } else if (provider === "prometheus" && config.prometheusUrl) {
+    const value = await prometheusAvailability(config.prometheusUrl);
+    if (value !== null) {
+      availabilityPct = Number(value.toFixed(3));
+      notes.push("Availability คำนวณจาก Prometheus `up` เฉลี่ยทุก target ย้อนหลัง 30 วัน");
+    } else {
+      notes.push("อ่านค่า Availability จาก Prometheus `up` ไม่ได้");
+    }
+  } else {
+    notes.push("ยังไม่มีแหล่งข้อมูล Availability (ต้องเชื่อม Prometheus)");
   }
 
   const candidates = interfaces
@@ -111,7 +119,7 @@ export async function buildMonthlyReport(
   const kpis: ReportKpi[] = [
     {
       code: "availability",
-      label: "Availability ลิงก์อินเทอร์เน็ต/สวิตช์หลัก",
+      label: "Availability เฉลี่ย target ที่ Prometheus monitor (30 วัน)",
       target: "≥ 99.5%",
       value: availabilityPct,
       unit: "%",

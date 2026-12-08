@@ -1931,6 +1931,27 @@ export function createApp() {
         }
       }
       const month = new Date().toISOString().slice(0, 7);
+      let availability: {
+        availabilityPct: number;
+        downMinutes: number;
+        totalMinutes: number;
+        targetPct: number;
+        source: string;
+      } | null = null;
+      if (provider === "simulated") {
+        availability = { ...simulatedAvailability(`${month}:wan`), source: "simulated" };
+      } else if (provider === "prometheus" && config.prometheusUrl) {
+        const value = await prometheusAvailability(config.prometheusUrl);
+        if (value !== null) {
+          availability = {
+            availabilityPct: Number(value.toFixed(3)),
+            downMinutes: Math.round(((100 - value) / 100) * 43200),
+            totalMinutes: 43200,
+            targetPct: 99.5,
+            source: "prometheus-up-30d",
+          };
+        }
+      }
       return {
         provider: status.provider,
         healthy: status.healthy,
@@ -1939,7 +1960,7 @@ export function createApp() {
         interfaces: { count: interfaceCount },
         traffic,
         ap: provider === "simulated" ? simulatedApMetrics() : wlc ? { total: wlc.apTotal, online: wlc.apOnline, clients: wlc.clients } : null,
-        availability: provider === "simulated" ? simulatedAvailability(`${month}:wan`) : null,
+        availability,
         month,
       };
     })

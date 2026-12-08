@@ -329,7 +329,7 @@ export type LiveData = {
     series: SeriesPoint[];
   } | null;
   ap: { total: number; online: number; clients: number } | null;
-  availability: { availabilityPct: number; downMinutes: number; totalMinutes: number; targetPct: number } | null;
+  availability: { availabilityPct: number; downMinutes: number; totalMinutes: number; targetPct: number; source?: string } | null;
   month: string;
 };
 

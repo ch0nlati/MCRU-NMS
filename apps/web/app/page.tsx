@@ -311,7 +311,7 @@ export default async function DashboardPage() {
                     <div className="text-lg font-semibold">{liveData?.availability ? `${liveData.availability.availabilityPct}%` : "—"}</div>
                     <div className="text-[11px] text-gray-500">
                       {liveData?.availability
-                        ? `เป้า ≥ ${liveData.availability.targetPct}% · down ${liveData.availability.downMinutes} นาที`
+                        ? `เป้า ≥ ${liveData.availability.targetPct}% · down ${liveData.availability.downMinutes} นาที · ${liveData.availability.source === "prometheus-up-30d" ? "Prometheus up 30 วัน" : "ข้อมูลจำลอง"}`
                         : prometheusConnected
                           ? "ยังไม่มี metric Availability/WAN ใน Prometheus"
                           : "รอคำนวณจาก Polling"}
