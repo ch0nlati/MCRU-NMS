@@ -13,9 +13,7 @@ role: distribution
 ## SNMP
 
 - เพิ่ม community สำหรับ NMS
-- ACL 2000 อนุญาต:
-  - `10.190.0.228`
-  - `10.190.1.20`
+- ACL 2000 อนุญาต `10.190.0.228`
 - ทดสอบ snmp_exporter:
 
 ```text
@@ -25,13 +23,12 @@ role: distribution
 
 - Prometheus target `10.98.61.2` = `up=1`
 - sync interface เข้า NMS: **79 รายการ**
+- `save` ลง flash สำเร็จแล้ว
 
 ## NMS ล่าสุด
 
 ```text
-devices.total: 105
-online: 57
-offline: 48
+devices: 117
 interfaces: 188
 performance links: 177
 ```
@@ -48,8 +45,7 @@ layer: distribution
 ## หมายเหตุ
 
 - ยังไม่ได้เพิ่ม SSH key/user `nms` บน B6 — ใช้ SNMP สำหรับ NMS
-- SNMP ACL/community ทำงานแล้ว แต่ **ยังไม่ได้ save ลง flash** หลังเพิ่ม
-- ควร save config ก่อน reboot
+- SNMP ACL/community ถูก save ลง flash แล้ว (2026-12-08)
 - Backup:
 
 ```text
