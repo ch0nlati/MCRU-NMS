@@ -44,7 +44,7 @@ import { generateTotpSecret, otpauthUri, verifyTotp } from "./totp.ts";
 import { hostList, ipToInt, parseCidr, type ParsedCidr } from "./cidr.ts";
 import { scanHosts } from "./probe.ts";
 import { publish } from "./events.ts";
-import { getDeviceHealth, getProviderStatus, providerName, prometheusAvailability, prometheusP95, prometheusUtilization, simulatedApMetrics, simulatedAvailability, simulatedLinkSeries, simulatedMonthlySamples } from "./metrics.ts";
+import { getDeviceHealth, getProviderStatus, providerName, prometheusAvailability, prometheusAvailabilityTargets, prometheusP95, prometheusUtilization, simulatedApMetrics, simulatedAvailability, simulatedLinkSeries, simulatedMonthlySamples } from "./metrics.ts";
 import { resolveTopologyStatus } from "./topologyStatus.ts";
 import { collectSnmpDevice } from "./snmpCollector.ts";
 import { pruneTopologySnapshots } from "./topologySnapshot.ts";
@@ -2075,6 +2075,50 @@ export function createApp() {
       },
       { query: t.Object({ month: t.Optional(t.String()) }) },
     )
+
+    .get("/api/v1/kpi/availability/targets", async ({ request }) => {
+      const user = await requireUser(request);
+      requirePermission(user, "kpi.read");
+      if (providerName() !== "prometheus" || !config.prometheusUrl) {
+        return { data: null, note: "ต้องเชื่อม Prometheus เพื่อดูรายละเอียด Availability" };
+      }
+      const days = 30;
+      const [overall, targets] = await Promise.all([
+        prometheusAvailability(config.prometheusUrl, days),
+        prometheusAvailabilityTargets(config.prometheusUrl, days),
+      ]);
+      if (overall === null || !targets) return { data: null, note: "อ่านค่า Availability ราย target จาก Prometheus ไม่ได้" };
+      const devices = await prisma.device.findMany({ select: { id: true, name: true, mgmtIp: true, type: true, layer: true } });
+      const byIp = new Map(devices.map((d) => [d.mgmtIp, d]));
+      const mapped = targets.map((t) => {
+        const ip = t.instance.split(":")[0] ?? t.instance;
+        const device = byIp.get(ip);
+        return {
+          ...t,
+          ip,
+          downMinutes: Math.round(((100 - t.availabilityPct) / 100) * days * 1440),
+          deviceId: device?.id ?? null,
+          deviceName: device?.name ?? null,
+          deviceType: device?.type ?? null,
+          layer: device?.layer ?? null,
+        };
+      });
+      return {
+        data: {
+          availabilityPct: Number(overall.toFixed(3)),
+          downMinutes: Math.round(((100 - overall) / 100) * days * 1440),
+          totalMinutes: days * 1440,
+          targetPct: 99.5,
+          days,
+          source: "prometheus-up-30d",
+          targetCount: mapped.length,
+          onlineNow: mapped.filter((t) => t.currentUp).length,
+          offlineNow: mapped.filter((t) => !t.currentUp).length,
+          targets: mapped,
+        },
+        note: "Availability = avg_over_time(up[30d]) × 100 ต่อ target; ค่ารวมคือค่าเฉลี่ยของทุก target",
+      };
+    })
 
     /* ---------- IPAM ---------- */
     .get("/api/v1/ipam/subnets", async ({ request }) => {

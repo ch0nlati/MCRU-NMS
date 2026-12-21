@@ -308,7 +308,9 @@ export default async function DashboardPage() {
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <div className="text-xs text-gray-500">Availability</div>
-                    <div className="text-lg font-semibold">{liveData?.availability ? `${liveData.availability.availabilityPct}%` : "—"}</div>
+                    <Link href="/kpi/availability" className="text-lg font-semibold text-teal-800 hover:underline">
+                      {liveData?.availability ? `${liveData.availability.availabilityPct}%` : "—"}
+                    </Link>
                     <div className="text-[11px] text-gray-500">
                       {liveData?.availability
                         ? `เป้า ≥ ${liveData.availability.targetPct}% · down ${liveData.availability.downMinutes} นาที · ${liveData.availability.source === "prometheus-up-30d" ? "Prometheus up 30 วัน" : "ข้อมูลจำลอง"}`
@@ -316,6 +318,9 @@ export default async function DashboardPage() {
                           ? "ยังไม่มี metric Availability/WAN ใน Prometheus"
                           : "รอคำนวณจาก Polling"}
                     </div>
+                    <Link href="/kpi/availability" className="mt-1 inline-block text-[11px] font-semibold text-teal-800 hover:underline">
+                      ดูรายละเอียด target →
+                    </Link>
                   </div>
                   <div>
                     <div className="text-xs text-gray-500">MTTR</div>

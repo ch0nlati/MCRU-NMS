@@ -226,3 +226,48 @@ export async function prometheusP95(
 export async function prometheusAvailability(baseUrl: string, days = 30): Promise<number | null> {
   return prometheusQueryScalar(baseUrl, `avg(avg_over_time(up[${days}d])) * 100`);
 }
+
+export type PrometheusAvailabilityTarget = {
+  instance: string;
+  job: string;
+  availabilityPct: number;
+  currentUp: boolean;
+};
+
+/** Per-target 30-day availability from Prometheus `up`, for the KPI drill-down. */
+export async function prometheusAvailabilityTargets(baseUrl: string, days = 30): Promise<PrometheusAvailabilityTarget[] | null> {
+  const query = async (expr: string) => {
+    try {
+      const url = new URL("/api/v1/query", baseUrl);
+      url.searchParams.set("query", expr);
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { status?: string; data?: { result?: Array<{ metric: Record<string, string>; value: [number, string] }> } };
+      if (body.status !== "success") return null;
+      return body.data?.result ?? [];
+    } catch {
+      return null;
+    }
+  };
+  const [historical, current] = await Promise.all([
+    query(`avg by (instance, job) (avg_over_time(up[${days}d])) * 100`),
+    query("max by (instance, job) (up)"),
+  ]);
+  if (!historical || !current) return null;
+  const currentByKey = new Map(current.map((r) => [`${r.metric.instance ?? ""}|${r.metric.job ?? ""}`, r.value[1] === "1"]));
+  return historical
+    .map((r) => {
+      const instance = r.metric.instance ?? "";
+      const job = r.metric.job ?? "";
+      const raw = Number(r.value[1]);
+      if (!Number.isFinite(raw)) return null;
+      return {
+        instance,
+        job,
+        availabilityPct: Number(Math.max(0, Math.min(100, raw)).toFixed(3)),
+        currentUp: currentByKey.get(`${instance}|${job}`) ?? false,
+      };
+    })
+    .filter((r): r is PrometheusAvailabilityTarget => r !== null)
+    .sort((a, b) => a.availabilityPct - b.availabilityPct || a.instance.localeCompare(b.instance));
+}
