@@ -167,9 +167,34 @@ def collect():
         online = len(re.findall(r"\bnor\b", ap_plain)) or ap_total
     online = min(online, ap_total)
     offline = max(0, ap_total - online)
+    stations = []
+    for line in station_plain.splitlines():
+        m = re.match(r"^\s*([0-9a-fA-F]{4}(?:-[0-9a-fA-F]{4}){2})\s+(\d+)\s+(\S+)\s+(.+)$", line)
+        if not m:
+            continue
+        parts = m.group(4).split()
+        if len(parts) < 8:
+            continue
+        rssi = int(parts[4]) if re.fullmatch(r"-?\d+", parts[4]) else None
+        vlan = int(parts[5]) if re.fullmatch(r"\d+", parts[5]) else None
+        stations.append({
+            "mac": m.group(1),
+            "apId": int(m.group(2)),
+            "apName": m.group(3),
+            "radio": parts[0],
+            "band": parts[1],
+            "wifiType": parts[2] if parts[2] != "-" else None,
+            "rxTx": parts[3],
+            "rssi": rssi,
+            "vlan": vlan,
+            "ip": parts[6] if parts[6] != "-" else None,
+            "ssid": " ".join(parts[7:]) or None,
+        })
     result = {"apTotal": ap_total, "apOnline": online, "apOffline": offline, "clients": clients}
     if aps:
         result["aps"] = aps
+    if stations:
+        result["stations"] = stations
     return result
 
 

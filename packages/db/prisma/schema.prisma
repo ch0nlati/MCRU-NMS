@@ -1150,3 +1150,23 @@ model WlcApSnapshot {
 
   @@map("wlc_ap_snapshots")
 }
+
+model WlcStationSnapshot {
+  id        String   @id @default(uuid()) @db.Uuid
+  mac       String   @unique
+  apId      Int?
+  apName    String
+  radio     String?
+  band      String?
+  wifiType  String?
+  rxTx      String?
+  rssi      Int?
+  vlan      Int?
+  ip        String?
+  ssid      String?
+  updatedAt DateTime @updatedAt
+
+  @@index([apName])
+  @@index([ssid])
+  @@map("wlc_station_snapshots")
+}

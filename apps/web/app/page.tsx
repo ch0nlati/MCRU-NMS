@@ -244,7 +244,7 @@ export default async function DashboardPage() {
                   <>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div><Link href="/wlc/aps?state=online" className="text-xl font-bold hover:underline">{liveData.ap.online}/{liveData.ap.total}</Link><div className="text-[10px] text-gray-500">AP ออนไลน์</div></div>
-                      <div><div className="text-xl font-bold">{liveData.ap.clients.toLocaleString()}</div><div className="text-[10px] text-gray-500">ผู้ใช้เชื่อมต่อ</div></div>
+                      <div><Link href="/wlc/stations" className="text-xl font-bold text-teal-800 hover:underline" title="ดูรายชื่อผู้ใช้ที่เชื่อมต่อ">{liveData.ap.clients.toLocaleString()}</Link><div className="text-[10px] text-gray-500">ผู้ใช้เชื่อมต่อ</div></div>
                       <div><Link href="/wlc/aps?state=offline" className="text-xl font-bold hover:underline">{liveData.ap.total - liveData.ap.online}</Link><div className="text-[10px] text-gray-500">AP หลุด</div></div>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[10px] text-gray-500">

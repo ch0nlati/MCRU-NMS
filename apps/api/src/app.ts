@@ -3113,6 +3113,19 @@ export function createApp() {
           apOffline?: number;
           clients?: number;
           aps?: Array<{ mac?: string; name?: string; site?: string; ip?: string; model?: string; state?: string }>;
+          stations?: Array<{
+            mac?: string;
+            apId?: number;
+            apName?: string;
+            radio?: string;
+            band?: string;
+            wifiType?: string;
+            rxTx?: string;
+            rssi?: number;
+            vlan?: number;
+            ip?: string;
+            ssid?: string;
+          }>;
         };
         const nums = [input.apTotal, input.apOnline, input.apOffline, input.clients];
         if (!nums.every((n) => Number.isInteger(n) && n !== undefined && n >= 0)) {
@@ -3134,6 +3147,24 @@ export function createApp() {
                 state: a.state ? String(a.state) : "unknown",
               }))
           : null;
+        const stations = Array.isArray(input.stations)
+          ? input.stations
+              .filter((s) => s.mac && s.apName)
+              .slice(0, 10000)
+              .map((s) => ({
+                mac: String(s.mac),
+                apId: Number.isInteger(s.apId) ? s.apId! : null,
+                apName: String(s.apName),
+                radio: s.radio ? String(s.radio) : null,
+                band: s.band ? String(s.band) : null,
+                wifiType: s.wifiType ? String(s.wifiType) : null,
+                rxTx: s.rxTx ? String(s.rxTx) : null,
+                rssi: typeof s.rssi === "number" && Number.isFinite(s.rssi) ? s.rssi : null,
+                vlan: Number.isInteger(s.vlan) ? s.vlan! : null,
+                ip: s.ip ? String(s.ip) : null,
+                ssid: s.ssid ? String(s.ssid) : null,
+              }))
+          : null;
         const snapshot = await prisma.$transaction(async (tx) => {
           const saved = await tx.wlcSnapshot.upsert({
             where: { id: 1 },
@@ -3144,6 +3175,10 @@ export function createApp() {
             await tx.wlcApSnapshot.deleteMany();
             if (aps.length > 0) await tx.wlcApSnapshot.createMany({ data: aps });
           }
+          if (stations) {
+            await tx.wlcStationSnapshot.deleteMany();
+            if (stations.length > 0) await tx.wlcStationSnapshot.createMany({ data: stations });
+          }
           return saved;
         });
         await writeAudit({
@@ -3153,7 +3188,7 @@ export function createApp() {
           action: "wlc.stats.ingest",
           entityType: "wlc_snapshot",
           entityId: "1",
-          after: { apTotal, apOnline, apOffline, clients: snapshot.clients, aps: aps?.length ?? null },
+          after: { apTotal, apOnline, apOffline, clients: snapshot.clients, aps: aps?.length ?? null, stations: stations?.length ?? null },
         });
         return { data: snapshot };
       },
@@ -3178,6 +3213,48 @@ export function createApp() {
           online: snapshot?.apOnline ?? null,
           offline: snapshot?.apOffline ?? null,
           updatedAt: snapshot?.updatedAt ?? null,
+        },
+      };
+    })
+    .get("/api/v1/wlc/stations", async ({ request, query }) => {
+      const user = await requireUser(request);
+      requirePermission(user, "dashboard.read");
+      const q = typeof query.q === "string" ? query.q.trim() : "";
+      const band = typeof query.band === "string" && ["2.4G", "5G"].includes(query.band) ? query.band : undefined;
+      const ssid = typeof query.ssid === "string" && query.ssid ? query.ssid : undefined;
+      const stationWhere = {
+        ...(band ? { band } : {}),
+        ...(ssid ? { ssid } : {}),
+        ...(q
+          ? {
+              OR: [
+                { mac: { contains: q, mode: "insensitive" as const } },
+                { ip: { contains: q, mode: "insensitive" as const } },
+                { apName: { contains: q, mode: "insensitive" as const } },
+                { ssid: { contains: q, mode: "insensitive" as const } },
+                ...(/^\d+$/.test(q) ? [{ vlan: Number(q) }] : []),
+              ],
+            }
+          : {}),
+      };
+      const [stations, snapshot, bandGroups, ssidGroups] = await Promise.all([
+        prisma.wlcStationSnapshot.findMany({
+          where: stationWhere,
+          orderBy: [{ apName: "asc" }, { mac: "asc" }],
+          take: 5000,
+        }),
+        prisma.wlcSnapshot.findUnique({ where: { id: 1 } }),
+        prisma.wlcStationSnapshot.groupBy({ by: ["band"], _count: { _all: true } }),
+        prisma.wlcStationSnapshot.groupBy({ by: ["ssid"], _count: { _all: true }, orderBy: { _count: { ssid: "desc" } } }),
+      ]);
+      return {
+        data: stations,
+        meta: {
+          totalClients: snapshot?.clients ?? null,
+          showing: stations.length,
+          updatedAt: snapshot?.updatedAt ?? null,
+          bands: bandGroups.map((g) => ({ band: g.band ?? "unknown", count: g._count._all })),
+          ssids: ssidGroups.map((g) => ({ ssid: g.ssid ?? "unknown", count: g._count._all })),
         },
       };
     })
