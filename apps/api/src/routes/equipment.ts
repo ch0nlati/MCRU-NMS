@@ -9,7 +9,7 @@ import { clientIp } from "../helpers.ts";
 import { htmlToPdf, reportHtml } from "../pdf.ts";
 
 const PAGE_SIZE_MAX = 100;
-const SORT_FIELDS = new Set(["name", "type", "ip", "status", "source", "location", "updatedAt"]);
+const SORT_FIELDS = new Set(["name", "type", "ip", "status", "source", "location", "gps", "updatedAt"]);
 
 function isIpAddress(value: string): boolean {
   return isIP(value) === 4 || isIP(value) === 6;
@@ -65,6 +65,18 @@ function csvCell(value: unknown): string {
 
 type EquipmentRow = Prisma.EquipmentGetPayload<{ include: typeof include }>;
 
+function parseGps(latitudeInput: string | undefined, longitudeInput: string | undefined): { latitude: number | null; longitude: number | null } {
+  const latitudeText = (latitudeInput ?? "").trim();
+  const longitudeText = (longitudeInput ?? "").trim();
+  if (!latitudeText && !longitudeText) return { latitude: null, longitude: null };
+  if (!latitudeText || !longitudeText) badRequest("ต้องระบุ latitude และ longitude พร้อมกัน");
+  const latitude = Number(latitudeText);
+  const longitude = Number(longitudeText);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) badRequest("latitude ต้องเป็นตัวเลขระหว่าง -90 ถึง 90");
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) badRequest("longitude ต้องเป็นตัวเลขระหว่าง -180 ถึง 180");
+  return { latitude, longitude };
+}
+
 function toItem(row: EquipmentRow) {
   return {
     id: row.id.toString(),
@@ -77,6 +89,8 @@ function toItem(row: EquipmentRow) {
     source: row.source.code,
     sourceName: row.source.nameTh,
     location: row.location?.name ?? null,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     description: row.description,
     model: row.model,
     serialNumber: row.serialNumber,
@@ -259,6 +273,8 @@ export function equipmentRoutes() {
         source: r.source,
         source_name: r.sourceName,
         location: r.location ?? "",
+        latitude: r.latitude ?? "",
+        longitude: r.longitude ?? "",
         description: r.description ?? "",
         updated_at: r.updatedAt.toISOString(),
       }));
@@ -274,7 +290,7 @@ export function equipmentRoutes() {
       if (format === "csv") {
         set.headers["content-type"] = "text/csv; charset=utf-8";
         set.headers["content-disposition"] = 'attachment; filename="equipment.csv"';
-        const header = ["device_name", "device_type", "device_type_name", "ip_address", "status", "status_name", "source", "source_name", "location", "description", "updated_at"];
+        const header = ["device_name", "device_type", "device_type_name", "ip_address", "status", "status_name", "source", "source_name", "location", "latitude", "longitude", "description", "updated_at"];
         return "\uFEFF" + [header, ...flat.map((r) => header.map((h) => (r as Record<string, unknown>)[h] ?? ""))].map((r) => r.map(csvCell).join(",")).join("\n");
       }
       if (format === "xlsx") {
@@ -286,10 +302,10 @@ export function equipmentRoutes() {
         const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
         return new Response(ab, { headers: { "content-type": set.headers["content-type"]!, "content-disposition": set.headers["content-disposition"]! } });
       }
-      const body = `<h1>ทะเบียนอุปกรณ์เครือข่าย</h1><p class="muted">${flat.length} รายการ</p><table><thead><tr><th>ชื่อ</th><th>ประเภท</th><th>IP</th><th>สถานะ</th><th>แหล่งข้อมูล</th><th>ตำแหน่ง</th></tr></thead><tbody>${flat
+      const body = `<h1>ทะเบียนอุปกรณ์เครือข่าย</h1><p class="muted">${flat.length} รายการ</p><table><thead><tr><th>ชื่อ</th><th>ประเภท</th><th>IP</th><th>สถานะ</th><th>แหล่งข้อมูล</th><th>ตำแหน่ง GPS</th></tr></thead><tbody>${flat
         .map(
           (r) =>
-            `<tr><td>${escapeHtml(r.device_name)}</td><td>${escapeHtml(r.device_type_name)}</td><td>${escapeHtml(r.ip_address)}</td><td>${escapeHtml(r.status_name)}</td><td>${escapeHtml(r.source_name)}</td><td>${escapeHtml(r.location)}</td></tr>`,
+            `<tr><td>${escapeHtml(r.device_name)}</td><td>${escapeHtml(r.device_type_name)}</td><td>${escapeHtml(r.ip_address)}</td><td>${escapeHtml(r.status_name)}</td><td>${escapeHtml(r.source_name)}</td><td>${escapeHtml(r.latitude !== "" && r.longitude !== "" ? `${r.latitude}, ${r.longitude}` : "ยังไม่ระบุ")}</td></tr>`,
         )
         .join("")}</tbody></table>`;
       const pdf = await htmlToPdf(reportHtml("ทะเบียนอุปกรณ์เครือข่าย", body));
@@ -317,6 +333,7 @@ export function equipmentRoutes() {
         sortBy === "type" ? { deviceType: { code: direction } } :
         sortBy === "status" ? { status: { code: direction } } :
         sortBy === "source" ? { source: { code: direction } } :
+        sortBy === "gps" ? { latitude: direction } :
         { location: { name: direction } };
       const [total, rows] = await Promise.all([
         prisma.equipment.count({ where }),
@@ -343,6 +360,7 @@ export function equipmentRoutes() {
         if (!isIpAddress(ip)) badRequest("ipAddress ต้องเป็น IPv4 หรือ IPv6 ที่ถูกต้อง");
         const lookups = await resolveLookups(body);
         const locationId = await resolveLocation(body.location);
+        const gps = parseGps(body.latitude, body.longitude);
         try {
           const row = await prisma.equipment.create({
             data: {
@@ -352,6 +370,7 @@ export function equipmentRoutes() {
               statusId: lookups.statusId,
               sourceId: lookups.sourceId,
               locationId,
+              ...gps,
               description: body.description?.trim() || null,
               model: body.model?.trim() || null,
               serialNumber: body.serialNumber?.trim() || null,
@@ -386,6 +405,8 @@ export function equipmentRoutes() {
           status: t.Optional(t.String()),
           source: t.Optional(t.String()),
           location: t.Optional(t.String({ maxLength: 255 })),
+          latitude: t.Optional(t.String({ maxLength: 32 })),
+          longitude: t.Optional(t.String({ maxLength: 32 })),
           description: t.Optional(t.String()),
           model: t.Optional(t.String({ maxLength: 100 })),
           serialNumber: t.Optional(t.String({ maxLength: 100 })),
@@ -410,6 +431,9 @@ export function equipmentRoutes() {
         if (!isIpAddress(ip)) badRequest("ipAddress ต้องเป็น IPv4 หรือ IPv6 ที่ถูกต้อง");
         const lookups = await resolveLookups(body);
         const locationId = body.location !== undefined ? await resolveLocation(body.location) : current.locationId;
+        const gps = body.latitude !== undefined || body.longitude !== undefined
+          ? parseGps(body.latitude, body.longitude)
+          : { latitude: current.latitude, longitude: current.longitude };
         try {
           const row = await prisma.equipment.update({
             where: { id },
@@ -420,6 +444,7 @@ export function equipmentRoutes() {
               statusId: lookups.statusId,
               sourceId: lookups.sourceId,
               locationId,
+              ...gps,
               description: body.description?.trim() || null,
               model: body.model?.trim() || null,
               serialNumber: body.serialNumber?.trim() || null,
@@ -456,6 +481,8 @@ export function equipmentRoutes() {
           status: t.Optional(t.String()),
           source: t.Optional(t.String()),
           location: t.Optional(t.String({ maxLength: 255 })),
+          latitude: t.Optional(t.String({ maxLength: 32 })),
+          longitude: t.Optional(t.String({ maxLength: 32 })),
           description: t.Optional(t.String()),
           model: t.Optional(t.String({ maxLength: 100 })),
           serialNumber: t.Optional(t.String({ maxLength: 100 })),
@@ -553,6 +580,7 @@ export function equipmentRoutes() {
               source: pick(["source"]) || "imported",
             });
             const locationId = await resolveLocation(pick(["location"]));
+            const gps = parseGps(pick(["latitude", "lat", "gps_latitude"]), pick(["longitude", "lng", "lon", "gps_longitude"]));
             const exists = await prisma.equipment.findFirst({ where: { OR: [{ deviceName }, { ipAddress }] } });
             if (exists) {
               errors.push({ row: i + 1, message: "???????????????????????? IP ???????????�??????????????????????????�????????????????????????" });
@@ -566,6 +594,7 @@ export function equipmentRoutes() {
                 statusId: lookups.statusId,
                 sourceId: lookups.sourceId,
                 locationId,
+                ...gps,
                 description: pick(["description"]) || null,
                 model: pick(["model"]) || null,
                 serialNumber: pick(["serial_number", "serialnumber", "serial"]) || null,

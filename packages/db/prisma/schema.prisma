@@ -1103,6 +1103,8 @@ model Equipment {
   serialNumber    String?         @map("serial_number") @db.VarChar(100)
   firmwareVersion String?         @map("firmware_version") @db.VarChar(100)
   vlanId          Int?            @map("vlan_id")
+  latitude        Float?
+  longitude       Float?
   portInfo        String?         @map("port_info") @db.Text
   createdById     String?         @map("created_by") @db.Uuid
   updatedById     String?         @map("updated_by") @db.Uuid

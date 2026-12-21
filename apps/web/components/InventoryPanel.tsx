@@ -16,6 +16,8 @@ type Equipment = {
   source: string;
   sourceName: string;
   location: string | null;
+  latitude: number | null;
+  longitude: number | null;
   description: string | null;
   model: string | null;
   serialNumber: string | null;
@@ -50,6 +52,8 @@ const emptyForm = {
   status: "manual",
   source: "manual",
   location: "",
+  latitude: "",
+  longitude: "",
   description: "",
   model: "",
   serialNumber: "",
@@ -178,6 +182,8 @@ export function InventoryPanel({
       status: d.status,
       source: d.source,
       location: d.location ?? "",
+      latitude: d.latitude !== null ? String(d.latitude) : "",
+      longitude: d.longitude !== null ? String(d.longitude) : "",
       description: d.description ?? "",
       model: d.model ?? "",
       serialNumber: d.serialNumber ?? "",
@@ -266,6 +272,18 @@ export function InventoryPanel({
     }
   }
 
+  function useCurrentLocation() {
+    if (!navigator.geolocation) {
+      setError("เบราว์เซอร์นี้ไม่รองรับการระบุตำแหน่ง GPS");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setForm((prev) => ({ ...prev, latitude: pos.coords.latitude.toFixed(7), longitude: pos.coords.longitude.toFixed(7) })),
+      () => setError("อ่านตำแหน่ง GPS ไม่ได้ — กรุณากรอก latitude/longitude ด้วยตนเอง"),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+
   const activeFilters = q || type || status || source || location;
   const cards: Array<[string, number, string]> = [
     ["อุปกรณ์ทั้งหมด", stats.total, "text-slate-900"],
@@ -350,7 +368,7 @@ export function InventoryPanel({
                 />
               </th>
               <th className="px-3 py-2">#</th>
-              {[["name", "ชื่ออุปกรณ์"], ["type", "ประเภท"], ["ip", "IP Address"], ["status", "สถานะ"], ["source", "แหล่งข้อมูล"], ["location", "ตำแหน่ง"], ["updatedAt", "ปรับปรุงล่าสุด"]].map(([key, label]) => (
+              {[["name", "ชื่ออุปกรณ์"], ["type", "ประเภท"], ["ip", "IP Address"], ["status", "สถานะ"], ["source", "แหล่งข้อมูล"], ["gps", "ตำแหน่ง GPS"], ["updatedAt", "ปรับปรุงล่าสุด"]].map(([key, label]) => (
                 <th key={key} className="px-3 py-2">
                   <button type="button" className="hover:text-teal-700" onClick={() => { setSortBy(key); setSortDir(sortBy === key && sortDir === "asc" ? "desc" : "asc"); }}>
                     {label}{sortBy === key ? (sortDir === "asc" ? " ▲" : " ▼") : ""}
@@ -387,7 +405,26 @@ export function InventoryPanel({
                 <td className="mono px-3 py-2 text-xs">{row.ipAddress}</td>
                 <td className="px-3 py-2"><span className={`rounded px-1.5 py-0.5 text-[10px] ${row.status === "verified" ? "bg-emerald-100 text-emerald-800" : row.status === "pending" ? "bg-amber-100 text-amber-800" : row.status === "rejected" ? "bg-red-100 text-red-800" : "bg-gray-100 text-gray-700"}`}>{row.statusName}</span></td>
                 <td className="px-3 py-2 text-xs">{row.sourceName}</td>
-                <td className="px-3 py-2 text-xs">{row.location ?? "—"}</td>
+                <td className="px-3 py-2 text-xs">
+                  {row.latitude !== null && row.longitude !== null ? (
+                    <a
+                      href={`https://www.google.com/maps?q=${row.latitude},${row.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mono text-teal-800 hover:underline"
+                      title="เปิดใน Google Maps"
+                    >
+                      {row.latitude.toFixed(6)}, {row.longitude.toFixed(6)}
+                    </a>
+                  ) : canWrite ? (
+                    <button type="button" className="rounded border border-teal-300 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 hover:bg-teal-100" onClick={() => void openEdit(row)}>
+                      ระบุตำแหน่ง GPS
+                    </button>
+                  ) : (
+                    <span className="text-gray-400">ยังไม่ระบุ</span>
+                  )}
+                  {row.location ? <div className="mt-0.5 text-[10px] text-gray-400">{row.location}</div> : null}
+                </td>
                 <td className="px-3 py-2 text-xs text-gray-500">{new Date(row.updatedAt).toLocaleString("th-TH")}</td>
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap gap-1">
@@ -426,7 +463,13 @@ export function InventoryPanel({
               <label className="text-xs text-gray-700">IP Address (IPv4/IPv6)<input required className="mono mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.ipAddress} onChange={(e) => setForm({ ...form, ipAddress: e.target.value })} /></label>
               <label className="text-xs text-gray-700">สถานะ<select className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{statuses.map((s) => <option key={s.id} value={s.code}>{s.nameTh}</option>)}</select></label>
               <label className="text-xs text-gray-700">แหล่งข้อมูล<select className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>{sources.map((s) => <option key={s.id} value={s.code}>{s.nameTh}</option>)}</select></label>
-              <label className="text-xs text-gray-700">ตำแหน่ง<input list="inventory-locations" className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /><datalist id="inventory-locations">{locations.map((l) => <option key={l.id} value={l.name} />)}</datalist></label>
+              <label className="text-xs text-gray-700">ตำแหน่ง GPS — Latitude<input inputMode="decimal" className="mono mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} placeholder="เช่น 13.756331" /></label>
+              <label className="text-xs text-gray-700">ตำแหน่ง GPS — Longitude<input inputMode="decimal" className="mono mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} placeholder="เช่น 100.501765" /></label>
+              <div className="sm:col-span-2 -mt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+                <button type="button" className="rounded border border-teal-300 bg-teal-50 px-2 py-1 font-medium text-teal-800 hover:bg-teal-100" onClick={useCurrentLocation}>ใช้ตำแหน่งปัจจุบันจากเบราว์เซอร์</button>
+                <span>หรือกรอกพิกัดเอง (WGS84) — ต้องระบุทั้ง latitude และ longitude</span>
+              </div>
+              <label className="text-xs text-gray-700 sm:col-span-2">สถานที่ / อาคาร (ไม่บังคับ)<input list="inventory-locations" className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="เช่น อาคาร 1 ชั้น 2" /><datalist id="inventory-locations">{locations.map((l) => <option key={l.id} value={l.name} />)}</datalist></label>
               <label className="text-xs text-gray-700">รุ่น<input className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></label>
               <label className="text-xs text-gray-700">Serial<input className="mono mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} /></label>
               <label className="text-xs text-gray-700">Firmware<input className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm" value={form.firmwareVersion} onChange={(e) => setForm({ ...form, firmwareVersion: e.target.value })} /></label>
@@ -455,7 +498,15 @@ export function InventoryPanel({
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
               <dt className="text-gray-500">สถานะ</dt><dd>{detail.statusName}</dd>
               <dt className="text-gray-500">แหล่งข้อมูล</dt><dd>{detail.sourceName}{detail.isDemo ? " (Demo)" : ""}</dd>
-              <dt className="text-gray-500">ตำแหน่ง</dt><dd>{detail.location ?? "—"}</dd>
+              <dt className="text-gray-500">ตำแหน่ง GPS</dt>
+              <dd>
+                {detail.latitude !== null && detail.longitude !== null ? (
+                  <a className="mono text-teal-800 hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${detail.latitude},${detail.longitude}`}>
+                    {detail.latitude.toFixed(6)}, {detail.longitude.toFixed(6)}
+                  </a>
+                ) : "ยังไม่ระบุ"}
+              </dd>
+              <dt className="text-gray-500">สถานที่ / อาคาร</dt><dd>{detail.location ?? "—"}</dd>
               <dt className="text-gray-500">รุ่น</dt><dd>{detail.model ?? "—"}</dd>
               <dt className="text-gray-500">Serial</dt><dd className="mono">{detail.serialNumber ?? "—"}</dd>
               <dt className="text-gray-500">Firmware</dt><dd>{detail.firmwareVersion ?? "—"}</dd>

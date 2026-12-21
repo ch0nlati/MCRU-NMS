@@ -20,6 +20,8 @@ type ListResponse = {
     source: string;
     sourceName: string;
     location: string | null;
+    latitude: number | null;
+    longitude: number | null;
     description: string | null;
     model: string | null;
     serialNumber: string | null;
