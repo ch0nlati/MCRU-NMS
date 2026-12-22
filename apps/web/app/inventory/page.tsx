@@ -106,11 +106,16 @@ export default async function InventoryPage() {
         </aside>
 
         <main className="min-w-0 flex-1 space-y-4">
-          <div>
-            <h1 className="text-2xl font-bold">ทะเบียนอุปกรณ์เครือข่าย</h1>
-            <p className="text-xs text-gray-500">
-              อ้างอิงคู่มือ 4.2.2 ข้อ 1 และ 4.2.3 · Equipment Inventory แยกจาก devices เดิม · ทั้งหมด {stats.data?.data.total ?? list.data.meta.total} รายการ
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-bold">ทะเบียนอุปกรณ์เครือข่าย</h1>
+              <p className="text-xs text-gray-500">
+                อ้างอิงคู่มือ 4.2.2 ข้อ 1 และ 4.2.3 · Equipment Inventory แยกจาก devices เดิม · ทั้งหมด {stats.data?.data.total ?? list.data.meta.total} รายการ
+              </p>
+            </div>
+            <Link href="/inventory/map" className="rounded-md border border-teal-700 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100">
+              แผนที่ GPS →
+            </Link>
           </div>
           <InventoryPanel
             initial={list.data}

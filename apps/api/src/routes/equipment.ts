@@ -341,6 +341,16 @@ export function equipmentRoutes() {
       ]);
       return { data: rows.map(toItem), meta: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) } };
     })
+    .get("/api/equipment/gps", async ({ request }) => {
+      const user = await requireUser(request);
+      requirePermission(user, "inventory.read");
+      const rows = await prisma.equipment.findMany({
+        where: { deletedAt: null, latitude: { not: null }, longitude: { not: null } },
+        include,
+        orderBy: { deviceName: "asc" },
+      });
+      return { data: rows.map(toItem), meta: { count: rows.length } };
+    })
     .get("/api/equipment/:id", async ({ request, params }) => {
       const user = await requireUser(request);
       requirePermission(user, "inventory.read");
